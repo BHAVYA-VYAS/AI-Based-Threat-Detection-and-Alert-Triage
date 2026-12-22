@@ -6,9 +6,12 @@ import { AlertQueueTab } from "@/components/AlertQueueTab";
 import { BenchmarkMetricsTab } from "@/components/BenchmarkMetricsTab";
 import { InvestigationViewTab } from "@/components/InvestigationViewTab";
 import {
+  fetchAlerts,
   fetchHealth,
+  fetchMetrics,
   triageAlert,
   type AlertInput,
+  type BenchmarkMetricsResponse,
   type TriageResponse,
 } from "@/lib/api";
 import { SAMPLE_ALERTS } from "@/lib/mockAlerts";
@@ -23,14 +26,23 @@ const TABS: { id: TabId; label: string }[] = [
 
 export default function HomePage() {
   const [activeTab, setActiveTab] = useState<TabId>("queue");
+  const [alerts, setAlerts] = useState<AlertInput[]>(SAMPLE_ALERTS);
+  const [alertsLoading, setAlertsLoading] = useState(true);
+  const [isLiveData, setIsLiveData] = useState(false);
+
   const [selectedAlert, setSelectedAlert] = useState<AlertInput>(SAMPLE_ALERTS[0]);
   const [triageResult, setTriageResult] = useState<TriageResponse | null>(null);
   const [triageLoading, setTriageLoading] = useState(false);
   const [triageError, setTriageError] = useState<string | null>(null);
+
+  const [metrics, setMetrics] = useState<BenchmarkMetricsResponse | null>(null);
+  const [metricsLoading, setMetricsLoading] = useState(true);
+
   const [apiStatus, setApiStatus] = useState<"checking" | "online" | "offline">("checking");
 
   useEffect(() => {
     let active = true;
+
     fetchHealth()
       .then(() => {
         if (active) setApiStatus("online");
@@ -38,6 +50,32 @@ export default function HomePage() {
       .catch(() => {
         if (active) setApiStatus("offline");
       });
+
+    fetchAlerts(20)
+      .then((data) => {
+        if (!active || data.length === 0) return;
+        setAlerts(data);
+        setSelectedAlert(data[0]);
+        setIsLiveData(true);
+      })
+      .catch(() => {
+        // Keep fallback SAMPLE_ALERTS if backend is offline
+      })
+      .finally(() => {
+        if (active) setAlertsLoading(false);
+      });
+
+    fetchMetrics()
+      .then((data) => {
+        if (active) setMetrics(data);
+      })
+      .catch(() => {
+        // Backend offline; metrics tab shows instructions
+      })
+      .finally(() => {
+        if (active) setMetricsLoading(false);
+      });
+
     return () => {
       active = false;
     };
@@ -125,8 +163,10 @@ export default function HomePage() {
       <main className="mx-auto max-w-6xl px-6 py-8">
         {activeTab === "queue" && (
           <AlertQueueTab
-            alerts={SAMPLE_ALERTS}
+            alerts={alerts}
             selectedAlertId={selectedAlert.alert_id}
+            loading={alertsLoading}
+            isLiveData={isLiveData}
             onSelectAndInvestigate={handleSelectAndInvestigate}
           />
         )}
@@ -139,9 +179,10 @@ export default function HomePage() {
             onRunTriage={handleRunTriage}
           />
         )}
-        {activeTab === "metrics" && <BenchmarkMetricsTab />}
+        {activeTab === "metrics" && (
+          <BenchmarkMetricsTab metrics={metrics} loading={metricsLoading} />
+        )}
       </main>
     </div>
   );
 }
-

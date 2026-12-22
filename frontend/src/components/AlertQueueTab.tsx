@@ -5,6 +5,8 @@ import type { AlertInput, Severity } from "@/lib/api";
 interface AlertQueueTabProps {
   alerts: AlertInput[];
   selectedAlertId: string;
+  loading: boolean;
+  isLiveData: boolean;
   onSelectAndInvestigate: (alert: AlertInput) => void;
 }
 
@@ -18,6 +20,8 @@ const SEVERITY_STYLES: Record<Severity, string> = {
 export function AlertQueueTab({
   alerts,
   selectedAlertId,
+  loading,
+  isLiveData,
   onSelectAndInvestigate,
 }: AlertQueueTabProps) {
   return (
@@ -26,11 +30,13 @@ export function AlertQueueTab({
         <div>
           <h2 className="text-lg font-semibold text-slate-100">Incoming Alert Queue</h2>
           <p className="text-sm text-slate-400">
-            Select an alert to run the 3-stage triage pipeline in Investigation View.
+            Select an alert to run Stage 1 XGBoost triage in Investigation View.
           </p>
         </div>
         <span className="rounded-md border border-slate-700 bg-surface-900 px-3 py-1 text-xs text-slate-300">
-          {alerts.length} sample alerts loaded
+          {loading
+            ? "Loading alerts..."
+            : `${alerts.length} ${isLiveData ? "SecAlertBench" : "fallback"} alerts`}
         </span>
       </div>
 
@@ -83,4 +89,3 @@ export function AlertQueueTab({
     </section>
   );
 }
-

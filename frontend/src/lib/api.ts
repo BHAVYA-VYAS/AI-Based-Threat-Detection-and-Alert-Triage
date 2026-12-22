@@ -34,7 +34,41 @@ export interface TriageResponse {
 export interface HealthResponse {
   status: string;
   service: string;
-  mode: string;
+  stage1_model_loaded?: boolean;
+  dataset_loaded?: boolean;
+}
+
+export interface BenchmarkMetricsResponse {
+  available: boolean;
+  detail?: string;
+  model?: string;
+  dataset?: string;
+  total_records?: number;
+  split?: {
+    train: number;
+    val: number;
+    test: number;
+    random_state: number;
+  };
+  class_distribution?: {
+    false_positive_non_attack: number;
+    true_positive_attack: number;
+  };
+  test_metrics?: {
+    precision: number;
+    recall: number;
+    f1: number;
+    false_positive_rate: number;
+    roc_auc: number;
+    confusion_matrix: {
+      tn: number;
+      fp: number;
+      fn: number;
+      tp: number;
+    };
+  };
+  validation_f1?: number;
+  trained_at?: string;
 }
 
 const API_BASE_URL =
@@ -46,6 +80,24 @@ export async function fetchHealth(): Promise<HealthResponse> {
     throw new Error(`Health check failed (${res.status})`);
   }
   return res.json() as Promise<HealthResponse>;
+}
+
+export async function fetchAlerts(limit = 20): Promise<AlertInput[]> {
+  const res = await fetch(`${API_BASE_URL}/api/alerts?limit=${limit}`, {
+    cache: "no-store",
+  });
+  if (!res.ok) {
+    throw new Error(`Failed to fetch alerts (${res.status})`);
+  }
+  return res.json() as Promise<AlertInput[]>;
+}
+
+export async function fetchMetrics(): Promise<BenchmarkMetricsResponse> {
+  const res = await fetch(`${API_BASE_URL}/api/metrics`, { cache: "no-store" });
+  if (!res.ok) {
+    throw new Error(`Failed to fetch metrics (${res.status})`);
+  }
+  return res.json() as Promise<BenchmarkMetricsResponse>;
 }
 
 export async function triageAlert(alert: AlertInput): Promise<TriageResponse> {
@@ -60,4 +112,3 @@ export async function triageAlert(alert: AlertInput): Promise<TriageResponse> {
   }
   return res.json() as Promise<TriageResponse>;
 }
-
