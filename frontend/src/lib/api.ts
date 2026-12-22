@@ -49,6 +49,33 @@ export interface HealthResponse {
   gemini_configured?: boolean;
 }
 
+export interface Benchmark3StageResults {
+  sample_size: number;
+  timestamp: string;
+  model_used: string;
+  fallback_count?: number;
+  stage1_only: {
+    precision: number;
+    recall: number;
+    f1: number;
+    fpr: number;
+  };
+  full_3_stage: {
+    auto_triaged_count: number;
+    abstention_rate: number;
+    selective_accuracy: number;
+    selective_f1: number;
+    citation_verification_rate: number;
+    hallucination_rate: number;
+    avg_latency_ms: number;
+  };
+  abstention_breakdown: {
+    hallucination: number;
+    low_confidence: number;
+    stage_disagreement: number;
+  };
+}
+
 export interface BenchmarkMetricsResponse {
   available: boolean;
   detail?: string;
@@ -80,6 +107,7 @@ export interface BenchmarkMetricsResponse {
   };
   validation_f1?: number;
   trained_at?: string;
+  benchmark_3stage?: Benchmark3StageResults | null;
 }
 
 const API_BASE_URL =

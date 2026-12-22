@@ -13,7 +13,12 @@ from fastapi import FastAPI, Query
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.llm.analyst import analyze_alert
-from app.ml.classifier import is_model_available, load_metrics, predict_alert
+from app.ml.classifier import (
+    is_model_available,
+    load_benchmark_results,
+    load_metrics,
+    predict_alert,
+)
 from app.schemas import AlertInput, TriageResponse
 from app.verifier.evidence_verifier import verify_and_gate
 
@@ -136,11 +141,16 @@ def get_alerts(limit: int = Query(default=20, ge=1, le=200)) -> list[AlertInput]
 
 @app.get("/api/metrics")
 def get_metrics() -> dict[str, Any]:
-    """Return saved Stage 1 XGBoost evaluation metrics from metrics.json."""
+    """Return saved Stage 1 XGBoost metrics and 3-stage benchmark results."""
     metrics = load_metrics()
+    benchmark_3stage = load_benchmark_results()
     if metrics is None:
-        return {"available": False, "detail": "metrics.json not found. Run scripts/train_xgboost.py."}
-    return {"available": True, **metrics}
+        return {
+            "available": False,
+            "detail": "metrics.json not found. Run scripts/train_xgboost.py.",
+            "benchmark_3stage": benchmark_3stage,
+        }
+    return {"available": True, **metrics, "benchmark_3stage": benchmark_3stage}
 
 
 @app.post("/api/triage", response_model=TriageResponse)

@@ -1,0 +1,26 @@
+{
+  "sample_size": 30,
+  "timestamp": "2026-12-22T19:14:24.459476+00:00",
+  "model_used": "gemini-3.5-flash-lite",
+  "fallback_count": 0,
+  "stage1_only": {
+    "precision": 1.0,
+    "recall": 1.0,
+    "f1": 1.0,
+    "fpr": 0.0
+  },
+  "full_3_stage": {
+    "auto_triaged_count": 22,
+    "abstention_rate": 0.2667,
+    "selective_accuracy": 1.0,
+    "selective_f1": 1.0,
+    "citation_verification_rate": 0.9636,
+    "hallucination_rate": 0.0667,
+    "avg_latency_ms": 7769.34
+  },
+  "abstention_breakdown": {
+    "hallucination": 2,
+    "low_confidence": 0,
+    "stage_disagreement": 6
+  }
+}

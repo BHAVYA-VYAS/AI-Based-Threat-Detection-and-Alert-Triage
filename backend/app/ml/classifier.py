@@ -14,6 +14,7 @@ from app.ml.features import build_feature_dataframe
 ML_DIR = Path(__file__).resolve().parent
 MODEL_PATH = ML_DIR / "xgb_pipeline.joblib"
 METRICS_PATH = ML_DIR / "metrics.json"
+BENCHMARK_RESULTS_PATH = ML_DIR / "benchmark_results.json"
 
 
 @lru_cache(maxsize=1)
@@ -40,6 +41,14 @@ def load_metrics() -> dict[str, Any] | None:
         return json.load(f)
 
 
+def load_benchmark_results() -> dict[str, Any] | None:
+    """Load saved 3-stage benchmark results from benchmark_results.json if available."""
+    if not BENCHMARK_RESULTS_PATH.exists():
+        return None
+    with BENCHMARK_RESULTS_PATH.open("r", encoding="utf-8") as f:
+        return json.load(f)
+
+
 def predict_alert(payload: dict[str, Any]) -> dict[str, Any]:
     """Score a single raw alert payload using the Stage 1 XGBoost pipeline.
 
@@ -58,4 +67,3 @@ def predict_alert(payload: dict[str, Any]) -> dict[str, Any]:
         "stage1_score": round(prob_attack, 4),
         "stage1_label": label,
     }
-
