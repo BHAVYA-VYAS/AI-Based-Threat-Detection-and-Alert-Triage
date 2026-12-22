@@ -4,7 +4,11 @@
  */
 
 export type Severity = "low" | "medium" | "high" | "critical";
-export type Verdict = "true_positive" | "false_positive" | "needs_review";
+export type Verdict =
+  | "true_positive"
+  | "false_positive"
+  | "needs_human_review"
+  | "human_escalation";
 
 export interface AlertInput {
   alert_id: string;
@@ -16,9 +20,10 @@ export interface AlertInput {
 }
 
 export interface CitedEvidence {
-  field_path: string;
-  quoted_value: string;
-  rationale: string;
+  field: string;
+  value: string;
+  reason: string;
+  verified: boolean;
 }
 
 export interface TriageResponse {
@@ -27,7 +32,12 @@ export interface TriageResponse {
   confidence: number;
   cited_evidence: CitedEvidence[];
   verification_passed: boolean;
+  verified_count: number;
   explanation: string;
+  stage1_score: number;
+  hallucinated_citations: CitedEvidence[];
+  abstention_reason: string | null;
+  pipeline_mode: string;
   stage_metadata: Record<string, unknown>;
 }
 
@@ -36,6 +46,7 @@ export interface HealthResponse {
   service: string;
   stage1_model_loaded?: boolean;
   dataset_loaded?: boolean;
+  gemini_configured?: boolean;
 }
 
 export interface BenchmarkMetricsResponse {

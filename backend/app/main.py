@@ -12,10 +12,13 @@ from dotenv import load_dotenv
 from fastapi import FastAPI, Query
 from fastapi.middleware.cors import CORSMiddleware
 
+from app.llm.analyst import analyze_alert
 from app.ml.classifier import is_model_available, load_metrics, predict_alert
-from app.schemas import AlertInput, CitedEvidence, TriageResponse
+from app.schemas import AlertInput, TriageResponse
+from app.verifier.evidence_verifier import verify_and_gate
 
-load_dotenv()
+BACKEND_ENV_PATH = Path(__file__).resolve().parent.parent / ".env"
+load_dotenv(dotenv_path=BACKEND_ENV_PATH)
 
 REPO_ROOT = Path(__file__).resolve().parent.parent.parent
 DATASET_PATH = (
@@ -97,7 +100,7 @@ def _record_to_alert_input(idx: int, record: dict[str, Any]) -> AlertInput:
 
 app = FastAPI(
     title="SecAlertBench Triage API",
-    version="0.2.0",
+    version="0.3.0",
     description="Evidence-grounded 3-stage threat detection and alert triage service.",
 )
 
@@ -118,6 +121,7 @@ def health_check() -> dict[str, Any]:
         "service": "secalertbench-triage-api",
         "stage1_model_loaded": is_model_available(),
         "dataset_loaded": DATASET_PATH.exists(),
+        "gemini_configured": bool(os.getenv("GEMINI_API_KEY", "").strip()),
     }
 
 
@@ -141,79 +145,54 @@ def get_metrics() -> dict[str, Any]:
 
 @app.post("/api/triage", response_model=TriageResponse)
 def triage_alert(alert: AlertInput) -> TriageResponse:
-    """Run Stage 1 XGBoost pre-filter on an alert; Stage 2 & 3 remain placeholders."""
-    sample_evidence = _build_evidence_preview(alert.raw_payload)
-
-    if is_model_available():
+    """Run full 3-stage pipeline: Stage 1 (XGBoost) -> Stage 2 (Gemini) -> Stage 3 (Verifier & Gate)."""
+    model_ready = is_model_available()
+    if model_ready:
         stage1 = predict_alert(alert.raw_payload)
-        score = float(stage1["stage1_score"])
-        verdict = "true_positive" if stage1["stage1_label"] == "true_positive" else "false_positive"
-        confidence = round(score if verdict == "true_positive" else 1.0 - score, 4)
+        stage1_score = float(stage1["stage1_score"])
+        stage1_label = str(stage1["stage1_label"])
+    else:
+        is_high = alert.severity in ("high", "critical")
+        stage1_score = 0.87 if is_high else 0.22
+        stage1_label = "true_positive" if is_high else "false_positive"
 
-        return TriageResponse(
-            alert_id=alert.alert_id,
-            verdict=verdict,
-            confidence=confidence,
-            cited_evidence=sample_evidence,
-            verification_passed=False,
-            explanation=(
-                f"Stage 1 XGBoost scored '{alert.title}' at P(Attack)={score:.2%}. "
-                "Stage 2 (LLM Analyst) and Stage 3 (Programmatic Verifier) are Phase 2 placeholders."
-            ),
-            stage_metadata={
-                "mode": "stage1_xgboost",
-                "stage1_score": score,
-                "stage1_label": stage1["stage1_label"],
-                "stage2_llm_model": "placeholder (Phase 2)",
-                "stage3_verifier": "placeholder (Phase 2)",
-            },
-        )
+    stage2 = analyze_alert(alert, stage1_score)
 
-    is_high_risk = alert.severity in ("high", "critical")
-    return TriageResponse(
-        alert_id=alert.alert_id,
-        verdict="true_positive" if is_high_risk else "false_positive",
-        confidence=0.87 if is_high_risk else 0.78,
-        cited_evidence=sample_evidence,
-        verification_passed=False,
-        explanation=(
-            f"[MOCK] Stage 1 model not trained yet. Alert '{alert.title}' was scored "
-            "using fallback severity heuristics."
-        ),
-        stage_metadata={
-            "mode": "mock_fallback",
-            "stage1_score": 0.87 if is_high_risk else 0.22,
-            "stage2_llm_model": "placeholder (Phase 2)",
-            "stage3_verifier": "placeholder (Phase 2)",
-        },
+    stage3 = verify_and_gate(
+        raw_payload=alert.raw_payload,
+        citations=stage2.cited_evidence,
+        llm_verdict=stage2.verdict,
+        llm_confidence=stage2.confidence,
+        stage1_score=stage1_score,
     )
 
+    if not model_ready:
+        pipeline_mode = "mock_stage1_fallback"
+    elif stage2.used_fallback:
+        pipeline_mode = "stage1_fallback"
+    else:
+        pipeline_mode = "full_3_stage"
 
-def _build_evidence_preview(raw_payload: dict[str, Any]) -> list[CitedEvidence]:
-    """Extract up to 3 non-empty fields from raw_payload as preview citations."""
-    preferred_keys = ("rule_name", "attack_type", "uri", "parameter", "req_body", "method")
-    evidence: list[CitedEvidence] = []
-
-    for key in preferred_keys:
-        val = raw_payload.get(key)
-        if val is not None and str(val).strip():
-            evidence.append(
-                CitedEvidence(
-                    field_path=key,
-                    quoted_value=str(val)[:200],
-                    rationale=f"Stage 1 feature input from '{key}' (Phase 2 Stage 2/3 will verify LLM citations).",
-                )
-            )
-        if len(evidence) >= 3:
-            break
-
-    if not evidence:
-        for key, value in list(raw_payload.items())[:3]:
-            evidence.append(
-                CitedEvidence(
-                    field_path=str(key),
-                    quoted_value=str(value)[:200],
-                    rationale=f"Alert telemetry field '{key}'.",
-                )
-            )
-    return evidence
+    return TriageResponse(
+        alert_id=alert.alert_id,
+        verdict=stage3.final_verdict,
+        confidence=stage2.confidence,
+        cited_evidence=stage3.annotated_citations,
+        verification_passed=stage3.verification_passed,
+        verified_count=stage3.verified_count,
+        explanation=stage2.explanation,
+        stage1_score=stage1_score,
+        hallucinated_citations=stage3.hallucinated_citations,
+        abstention_reason=stage3.abstention_reason,
+        pipeline_mode=pipeline_mode,
+        stage_metadata={
+            "stage1_score": stage1_score,
+            "stage1_label": stage1_label,
+            "stage2_model": stage2.model_name,
+            "stage2_verdict": stage2.verdict,
+            "stage2_used_fallback": stage2.used_fallback,
+            "stage2_fallback_reason": stage2.fallback_reason,
+            "stage3_verified_count": stage3.verified_count,
+            "stage3_hallucinated_count": len(stage3.hallucinated_citations),
+        },
+    )
