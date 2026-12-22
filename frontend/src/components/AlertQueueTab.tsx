@@ -7,6 +7,9 @@ interface AlertQueueTabProps {
   selectedAlertId: string;
   loading: boolean;
   isLiveData: boolean;
+  autoRefresh: boolean;
+  onToggleAutoRefresh: () => void;
+  onRefreshNow: () => void;
   onSelectAndInvestigate: (alert: AlertInput) => void;
 }
 
@@ -22,22 +25,50 @@ export function AlertQueueTab({
   selectedAlertId,
   loading,
   isLiveData,
+  autoRefresh,
+  onToggleAutoRefresh,
+  onRefreshNow,
   onSelectAndInvestigate,
 }: AlertQueueTabProps) {
   return (
     <section className="space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-2">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h2 className="text-lg font-semibold text-slate-100">Incoming Alert Queue</h2>
           <p className="text-sm text-slate-400">
-            Select an alert to run Stage 1 XGBoost triage in Investigation View.
+            Select an alert to run Stage 1–3 triage, IP enrichment, and SOAR actions.
           </p>
         </div>
-        <span className="rounded-md border border-slate-700 bg-surface-900 px-3 py-1 text-xs text-slate-300">
-          {loading
-            ? "Loading alerts..."
-            : `${alerts.length} ${isLiveData ? "SecAlertBench" : "fallback"} alerts`}
-        </span>
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={onToggleAutoRefresh}
+            className={`inline-flex items-center gap-2 rounded-md border px-3 py-1.5 text-xs font-medium transition ${
+              autoRefresh
+                ? "border-emerald-500/40 bg-emerald-500/10 text-emerald-300"
+                : "border-slate-700 bg-surface-900 text-slate-300 hover:border-slate-600"
+            }`}
+          >
+            <span
+              className={`h-2 w-2 rounded-full ${
+                autoRefresh ? "animate-pulse bg-emerald-400" : "bg-slate-500"
+              }`}
+            />
+            Auto-refresh (5s): {autoRefresh ? "ON" : "OFF"}
+          </button>
+          <button
+            type="button"
+            onClick={onRefreshNow}
+            className="rounded-md border border-slate-700 bg-surface-900 px-3 py-1.5 text-xs text-slate-300 hover:border-slate-600"
+          >
+            Refresh
+          </button>
+          <span className="rounded-md border border-slate-700 bg-surface-900 px-3 py-1.5 text-xs text-slate-300">
+            {loading
+              ? "Loading alerts..."
+              : `${alerts.length} ${isLiveData ? "SecAlertBench" : "fallback"} alerts`}
+          </span>
+        </div>
       </div>
 
       <div className="overflow-hidden rounded-xl border border-slate-800 bg-surface-900">
@@ -60,7 +91,14 @@ export function AlertQueueTab({
                   className={isSelected ? "bg-sky-500/5" : "hover:bg-surface-800/40"}
                 >
                   <td className="px-4 py-3 font-mono text-xs text-sky-300">
-                    {alert.alert_id}
+                    <div className="flex items-center gap-2">
+                      <span>{alert.alert_id}</span>
+                      {alert.is_live && (
+                        <span className="rounded-full border border-rose-500/50 bg-rose-500/20 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-rose-300">
+                          LIVE
+                        </span>
+                      )}
+                    </div>
                   </td>
                   <td className="px-4 py-3 font-medium text-slate-100">{alert.title}</td>
                   <td className="px-4 py-3">

@@ -29,6 +29,10 @@ data/SecAlertBench/
 *.parquet
 *.jsonl
 
+# Runtime SOAR state
+backend/app/soar/blocklist.json
+backend/app/soar/audit_log.json
+
 # OS & Editor
 .DS_Store
 Thumbs.db

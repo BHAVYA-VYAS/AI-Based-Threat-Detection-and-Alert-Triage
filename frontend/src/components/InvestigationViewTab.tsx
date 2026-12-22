@@ -1,6 +1,16 @@
 "use client";
 
-import type { AlertInput, TriageResponse, Verdict } from "@/lib/api";
+import { useEffect, useState } from "react";
+
+import {
+  executeSoarAction,
+  fetchSoarLogs,
+  type AlertInput,
+  type SOARActionType,
+  type SOARAuditEntry,
+  type TriageResponse,
+  type Verdict,
+} from "@/lib/api";
 
 interface InvestigationViewTabProps {
   alert: AlertInput;
@@ -24,12 +34,58 @@ export function InvestigationViewTab({
   error,
   onRunTriage,
 }: InvestigationViewTabProps) {
+  const [soarBusy, setSoarBusy] = useState<SOARActionType | null>(null);
+  const [soarNotice, setSoarNotice] = useState<string | null>(null);
+  const [soarLogs, setSoarLogs] = useState<SOARAuditEntry[]>([]);
+
+  const sip =
+    triageResult?.threat_intel?.ip ||
+    String(alert.raw_payload.sip || alert.raw_payload.src_ip || "").trim() ||
+    undefined;
+
+  useEffect(() => {
+    fetchSoarLogs(8)
+      .then((res) => setSoarLogs(res.logs))
+      .catch(() => {
+        // Ignore if backend offline
+      });
+  }, [triageResult?.alert_id]);
+
+  async function handleSoar(action: SOARActionType) {
+    setSoarBusy(action);
+    setSoarNotice(null);
+    try {
+      const res = await executeSoarAction({
+        action,
+        alert_id: alert.alert_id,
+        sip,
+        title: alert.title,
+        verdict: triageResult?.verdict,
+        details: triageResult?.explanation,
+      });
+      setSoarNotice(res.audit_entry.message);
+      const updated = await fetchSoarLogs(8);
+      setSoarLogs(updated.logs);
+    } catch (err) {
+      setSoarNotice(err instanceof Error ? err.message : "SOAR action failed.");
+    } finally {
+      setSoarBusy(null);
+    }
+  }
+
+  const intel = triageResult?.threat_intel;
+
   return (
     <section className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-slate-800 bg-surface-900 p-5">
         <div>
           <div className="flex items-center gap-2 text-xs text-slate-400">
             <span className="font-mono text-sky-300">{alert.alert_id}</span>
+            {alert.is_live && (
+              <span className="rounded-full border border-rose-500/50 bg-rose-500/20 px-2 py-0.5 text-[10px] font-bold uppercase text-rose-300">
+                LIVE
+              </span>
+            )}
             <span>•</span>
             <span>{alert.source}</span>
             {alert.timestamp && (
@@ -66,6 +122,86 @@ export function InvestigationViewTab({
           <p className="mt-1 text-amber-100/90">{triageResult.abstention_reason}</p>
         </div>
       )}
+
+      {/* Threat Intel + SOAR Row */}
+      <div className="grid gap-4 md:grid-cols-2">
+        <div className="rounded-xl border border-slate-800 bg-surface-900 p-5">
+          <div className="flex items-center justify-between gap-2">
+            <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-400">
+              Threat Intel Enrichment (Source IP)
+            </h3>
+            {intel && (
+              <span className="rounded border border-slate-700 bg-surface-950 px-2 py-0.5 font-mono text-[11px] text-slate-400">
+                {intel.source}
+              </span>
+            )}
+          </div>
+          {intel ? (
+            <div className="mt-3 space-y-2 text-xs">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="font-mono text-sm font-semibold text-sky-300">
+                  {intel.ip}
+                </span>
+                <span
+                  className={`rounded-full border px-2 py-0.5 text-[11px] ${
+                    intel.is_private
+                      ? "border-slate-600 bg-slate-800 text-slate-300"
+                      : intel.abuse_confidence_score >= 50
+                        ? "border-red-500/40 bg-red-500/15 text-red-300"
+                        : "border-emerald-500/40 bg-emerald-500/10 text-emerald-300"
+                  }`}
+                >
+                  {intel.is_private
+                    ? "Private IP"
+                    : `Abuse Score: ${intel.abuse_confidence_score}/100`}
+                </span>
+              </div>
+              <p className="text-slate-300">{intel.summary}</p>
+            </div>
+          ) : (
+            <p className="mt-3 text-xs text-slate-400">
+              Run triage to enrich <code className="text-sky-300">sip</code> ({sip || "N/A"}).
+            </p>
+          )}
+        </div>
+
+        <div className="rounded-xl border border-slate-800 bg-surface-900 p-5">
+          <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-400">
+            SOAR Response Actions
+          </h3>
+          <div className="mt-3 flex flex-wrap gap-2">
+            <button
+              type="button"
+              disabled={soarBusy !== null}
+              onClick={() => void handleSoar("block_ip")}
+              className="rounded-lg border border-red-500/40 bg-red-500/15 px-3 py-1.5 text-xs font-medium text-red-200 transition hover:bg-red-500/25 disabled:opacity-50"
+            >
+              {soarBusy === "block_ip" ? "Blocking..." : "Block Source IP"}
+            </button>
+            <button
+              type="button"
+              disabled={soarBusy !== null}
+              onClick={() => void handleSoar("escalate_ticket")}
+              className="rounded-lg border border-amber-500/40 bg-amber-500/15 px-3 py-1.5 text-xs font-medium text-amber-200 transition hover:bg-amber-500/25 disabled:opacity-50"
+            >
+              {soarBusy === "escalate_ticket" ? "Creating..." : "Escalate Ticket"}
+            </button>
+            <button
+              type="button"
+              disabled={soarBusy !== null}
+              onClick={() => void handleSoar("send_webhook")}
+              className="rounded-lg border border-sky-500/40 bg-sky-500/15 px-3 py-1.5 text-xs font-medium text-sky-200 transition hover:bg-sky-500/25 disabled:opacity-50"
+            >
+              {soarBusy === "send_webhook" ? "Sending..." : "Notify Webhook"}
+            </button>
+          </div>
+          {soarNotice && (
+            <p className="mt-2.5 rounded-md border border-emerald-500/30 bg-emerald-500/10 px-3 py-1.5 text-xs text-emerald-200">
+              {soarNotice}
+            </p>
+          )}
+        </div>
+      </div>
 
       <div className="grid gap-6 lg:grid-cols-2">
         <div className="rounded-xl border border-slate-800 bg-surface-900 p-5">
@@ -168,6 +304,33 @@ export function InvestigationViewTab({
           )}
         </div>
       </div>
+
+      {soarLogs.length > 0 && (
+        <div className="rounded-xl border border-slate-800 bg-surface-900 p-5">
+          <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-400">
+            Recent SOAR Audit Log
+          </h3>
+          <div className="mt-3 space-y-2 text-xs">
+            {soarLogs.map((entry, idx) => (
+              <div
+                key={`${entry.timestamp}-${idx}`}
+                className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-800 bg-surface-950 px-3 py-2"
+              >
+                <div className="flex items-center gap-2">
+                  <span className="rounded bg-slate-800 px-1.5 py-0.5 font-mono text-sky-300">
+                    {entry.action}
+                  </span>
+                  <span className="font-mono text-slate-400">{entry.alert_id}</span>
+                  <span className="text-slate-200">{entry.message}</span>
+                </div>
+                <span className="font-mono text-[11px] text-slate-500">
+                  {entry.triggered_by} • {entry.status}
+                </span>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
     </section>
   );
 }

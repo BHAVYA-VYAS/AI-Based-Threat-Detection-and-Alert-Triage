@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 
 import { AlertQueueTab } from "@/components/AlertQueueTab";
 import { BenchmarkMetricsTab } from "@/components/BenchmarkMetricsTab";
@@ -29,6 +29,7 @@ export default function HomePage() {
   const [alerts, setAlerts] = useState<AlertInput[]>(SAMPLE_ALERTS);
   const [alertsLoading, setAlertsLoading] = useState(true);
   const [isLiveData, setIsLiveData] = useState(false);
+  const [autoRefresh, setAutoRefresh] = useState(false);
 
   const [selectedAlert, setSelectedAlert] = useState<AlertInput>(SAMPLE_ALERTS[0]);
   const [triageResult, setTriageResult] = useState<TriageResponse | null>(null);
@@ -39,6 +40,24 @@ export default function HomePage() {
   const [metricsLoading, setMetricsLoading] = useState(true);
 
   const [apiStatus, setApiStatus] = useState<"checking" | "online" | "offline">("checking");
+
+  const refreshAlerts = useCallback(async () => {
+    try {
+      const data = await fetchAlerts(20);
+      if (data.length > 0) {
+        setAlerts(data);
+        setSelectedAlert((prev) =>
+          data.some((a) => a.alert_id === prev.alert_id) ? prev : data[0]
+        );
+        setIsLiveData(true);
+        setApiStatus("online");
+      }
+    } catch {
+      // Keep existing alerts if backend is offline
+    } finally {
+      setAlertsLoading(false);
+    }
+  }, []);
 
   useEffect(() => {
     let active = true;
@@ -51,19 +70,7 @@ export default function HomePage() {
         if (active) setApiStatus("offline");
       });
 
-    fetchAlerts(20)
-      .then((data) => {
-        if (!active || data.length === 0) return;
-        setAlerts(data);
-        setSelectedAlert(data[0]);
-        setIsLiveData(true);
-      })
-      .catch(() => {
-        // Keep fallback SAMPLE_ALERTS if backend is offline
-      })
-      .finally(() => {
-        if (active) setAlertsLoading(false);
-      });
+    void refreshAlerts();
 
     fetchMetrics()
       .then((data) => {
@@ -79,7 +86,15 @@ export default function HomePage() {
     return () => {
       active = false;
     };
-  }, []);
+  }, [refreshAlerts]);
+
+  useEffect(() => {
+    if (!autoRefresh) return;
+    const timer = setInterval(() => {
+      void refreshAlerts();
+    }, 5000);
+    return () => clearInterval(timer);
+  }, [autoRefresh, refreshAlerts]);
 
   async function handleRunTriage(alert: AlertInput) {
     setTriageLoading(true);
@@ -167,6 +182,9 @@ export default function HomePage() {
             selectedAlertId={selectedAlert.alert_id}
             loading={alertsLoading}
             isLiveData={isLiveData}
+            autoRefresh={autoRefresh}
+            onToggleAutoRefresh={() => setAutoRefresh((v) => !v)}
+            onRefreshNow={() => void refreshAlerts()}
             onSelectAndInvestigate={handleSelectAndInvestigate}
           />
         )}

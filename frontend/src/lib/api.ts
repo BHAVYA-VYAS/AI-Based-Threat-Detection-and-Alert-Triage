@@ -16,7 +16,28 @@ export interface AlertInput {
   severity: Severity;
   source: string;
   timestamp?: string;
+  is_live?: boolean;
   raw_payload: Record<string, unknown>;
+}
+
+export interface ThreatIntel {
+  ip: string;
+  is_private: boolean;
+  abuse_confidence_score: number;
+  source: "abuseipdb" | "local_intel";
+  summary: string;
+}
+
+export type SOARActionType = "block_ip" | "send_webhook" | "escalate_ticket";
+
+export interface SOARAuditEntry {
+  timestamp: string;
+  action: SOARActionType;
+  status: string;
+  alert_id: string;
+  target: string;
+  triggered_by: string;
+  message: string;
 }
 
 export interface CitedEvidence {
@@ -38,6 +59,7 @@ export interface TriageResponse {
   hallucinated_citations: CitedEvidence[];
   abstention_reason: string | null;
   pipeline_mode: string;
+  threat_intel?: ThreatIntel | null;
   stage_metadata: Record<string, unknown>;
 }
 
@@ -150,4 +172,39 @@ export async function triageAlert(alert: AlertInput): Promise<TriageResponse> {
     throw new Error(`Triage request failed (${res.status}): ${detail}`);
   }
   return res.json() as Promise<TriageResponse>;
+}
+
+export async function executeSoarAction(payload: {
+  action: SOARActionType;
+  alert_id: string;
+  sip?: string;
+  title?: string;
+  verdict?: string;
+  details?: string;
+}): Promise<{ status: string; audit_entry: SOARAuditEntry }> {
+  const res = await fetch(`${API_BASE_URL}/api/soar/execute`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+  if (!res.ok) {
+    const detail = await res.text();
+    throw new Error(`SOAR action failed (${res.status}): ${detail}`);
+  }
+  return res.json() as Promise<{ status: string; audit_entry: SOARAuditEntry }>;
+}
+
+export async function fetchSoarLogs(
+  limit = 15
+): Promise<{ logs: SOARAuditEntry[]; blocklist: Array<{ ip: string; rule: string }> }> {
+  const res = await fetch(`${API_BASE_URL}/api/soar/logs?limit=${limit}`, {
+    cache: "no-store",
+  });
+  if (!res.ok) {
+    throw new Error(`Failed to fetch SOAR logs (${res.status})`);
+  }
+  return res.json() as Promise<{
+    logs: SOARAuditEntry[];
+    blocklist: Array<{ ip: string; rule: string }>;
+  }>;
 }

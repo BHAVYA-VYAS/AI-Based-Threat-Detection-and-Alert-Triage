@@ -104,8 +104,12 @@ def _fallback_from_stage1(
     )
 
 
-def analyze_alert(alert: AlertInput, stage1_score: float) -> AnalystResult:
-    """Analyze an alert + Stage 1 score with Gemini 2.5 Flash using structured JSON output.
+def analyze_alert(
+    alert: AlertInput,
+    stage1_score: float,
+    threat_intel: dict[str, Any] | None = None,
+) -> AnalystResult:
+    """Analyze an alert + Stage 1 score + Threat Intel with Gemini 2.5 Flash.
 
     Falls back gracefully to Stage 1 results if GEMINI_API_KEY is missing or
     if the Gemini API call fails/rate-limits.
@@ -119,11 +123,18 @@ def analyze_alert(alert: AlertInput, stage1_score: float) -> AnalystResult:
             "GEMINI_API_KEY is not configured in backend/.env.",
         )
 
+    intel_block = (
+        f"\nThreat Intel Enrichment (threat_intel):\n{json.dumps(threat_intel, ensure_ascii=False, indent=2)}\n"
+        if threat_intel
+        else ""
+    )
+
     prompt = (
         "You are a Tier-2 SOC Analyst performing evidence-grounded alert triage.\n"
-        "Analyze the security alert payload below along with the Stage 1 ML pre-filter score.\n\n"
+        "Analyze the security alert payload below along with the Stage 1 ML pre-filter score "
+        "and Threat Intel enrichment.\n\n"
         "STRICT GROUNDING RULES:\n"
-        "1. In `cited_evidence`, cite ONLY exact key names from `raw_payload` as `field`, "
+        "1. In `cited_evidence`, cite ONLY exact key names from `raw_payload` (or `threat_intel.summary`) as `field`, "
         "and copy ONLY exact substrings/values verbatim from that field's value as `value`.\n"
         "2. Do NOT paraphrase, truncate with ellipses, or invent field names or values.\n"
         "3. Keep `explanation` to 2-3 concise, technical sentences.\n"
@@ -133,6 +144,7 @@ def analyze_alert(alert: AlertInput, stage1_score: float) -> AnalystResult:
         f"Severity: {alert.severity}\n"
         f"Source: {alert.source}\n"
         f"Stage 1 XGBoost P(Attack): {stage1_score:.4f}\n"
+        f"{intel_block}"
         f"raw_payload:\n{json.dumps(alert.raw_payload, ensure_ascii=False, indent=2)}"
     )
 

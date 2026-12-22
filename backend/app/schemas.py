@@ -18,6 +18,10 @@ class AlertInput(BaseModel):
     )
     source: str = Field(default="siem", description="Telemetry source (e.g., EDR, firewall, SIEM).")
     timestamp: str | None = Field(default=None, description="ISO-8601 event timestamp.")
+    is_live: bool = Field(
+        default=False,
+        description="True when ingested via POST /api/ingest live webhook.",
+    )
     raw_payload: dict[str, Any] = Field(
         default_factory=dict,
         description="Raw alert fields used for ML features and programmatic citation verification.",
@@ -81,7 +85,22 @@ class TriageResponse(BaseModel):
         default="full_3_stage",
         description="Execution mode (e.g., full_3_stage, stage1_fallback, mock_fallback).",
     )
+    threat_intel: dict[str, Any] | None = Field(
+        default=None,
+        description="Source IP (sip) threat intelligence enrichment summary.",
+    )
     stage_metadata: dict[str, Any] = Field(
         default_factory=dict,
         description="Per-stage telemetry and diagnostic details.",
     )
+
+
+class SOARExecuteRequest(BaseModel):
+    """Request payload for executing a SOAR response action."""
+
+    action: Literal["block_ip", "send_webhook", "escalate_ticket"]
+    alert_id: str
+    sip: str | None = None
+    title: str | None = None
+    verdict: str | None = None
+    details: str | None = None
