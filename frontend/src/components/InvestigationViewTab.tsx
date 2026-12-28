@@ -303,7 +303,7 @@ export function InvestigationViewTab({
   return (
     <section className="space-y-5">
       {/* Header Strip */}
-      <div className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-white/[0.08] bg-[#0F0F12] p-5">
+      <div className="flex flex-wrap items-center justify-between gap-4 rounded-[3px] border border-zinc-800 bg-[#0f1115] p-5">
         <div className="space-y-1.5">
           <div className="flex flex-wrap items-center gap-2 text-xs text-[#A1A1AA]">
             <span className="font-mono font-medium text-[#F4F4F5]">{alert.alert_id}</span>
@@ -356,7 +356,7 @@ export function InvestigationViewTab({
                 sla.tone === "closed" &&
                   "border-emerald-500/30 bg-emerald-500/10 text-emerald-300",
                 sla.tone === "ok" &&
-                  "border-white/[0.08] bg-[#0B0B0D] text-[#A1A1AA]"
+                  "border-zinc-800 bg-[#09090b] text-[#A1A1AA]"
               )}
             >
               {sla.label}
@@ -371,7 +371,7 @@ export function InvestigationViewTab({
                   review_status: e.target.value as ReviewStatus,
                 })
               }
-              className="rounded-lg border border-white/[0.1] bg-[#0B0B0D] px-2.5 py-1 text-xs text-[#F4F4F5] focus:border-indigo-500/50 focus:outline-none"
+              className="rounded-[2px] border border-zinc-700 bg-[#09090b] px-2.5 py-1 text-xs text-[#F4F4F5] focus:border-indigo-500/50 focus:outline-none"
             >
               <option value="open">Open</option>
               <option value="investigating">Investigating</option>
@@ -390,10 +390,10 @@ export function InvestigationViewTab({
                 })
               }
               className={cn(
-                "rounded-lg border px-2.5 py-1 text-xs font-medium transition-colors duration-150",
+                "rounded-[2px] border px-2.5 py-1 text-xs font-medium transition-colors duration-150",
                 analystFeedback === "confirmed_tp"
                   ? "border-rose-500/50 bg-rose-500/20 text-rose-200"
-                  : "border-white/[0.08] bg-[#0B0B0D] text-[#A1A1AA] hover:text-[#F4F4F5]"
+                  : "border-zinc-800 bg-[#09090b] text-[#A1A1AA] hover:text-[#F4F4F5]"
               )}
             >
               Confirm TP
@@ -409,10 +409,10 @@ export function InvestigationViewTab({
                 })
               }
               className={cn(
-                "rounded-lg border px-2.5 py-1 text-xs font-medium transition-colors duration-150",
+                "rounded-[2px] border px-2.5 py-1 text-xs font-medium transition-colors duration-150",
                 analystFeedback === "overridden_fp"
                   ? "border-emerald-500/50 bg-emerald-500/20 text-emerald-200"
-                  : "border-white/[0.08] bg-[#0B0B0D] text-[#A1A1AA] hover:text-[#F4F4F5]"
+                  : "border-zinc-800 bg-[#09090b] text-[#A1A1AA] hover:text-[#F4F4F5]"
               )}
             >
               Override FP
@@ -429,7 +429,7 @@ export function InvestigationViewTab({
                 generateAlertForensicMarkdown(alert, triageResult)
               )
             }
-            className="inline-flex items-center gap-1.5 rounded-lg border border-white/[0.1] bg-[#0B0B0D] px-3 py-2 text-xs font-medium text-[#F4F4F5] hover:border-indigo-500/40"
+            className="inline-flex items-center gap-1.5 rounded-[2px] border border-zinc-700 bg-[#09090b] px-3 py-2 text-xs font-medium text-[#F4F4F5] hover:border-indigo-500/40"
           >
             <Download className="h-3.5 w-3.5" />
             Export .md
@@ -439,7 +439,7 @@ export function InvestigationViewTab({
             type="button"
             disabled={loading}
             onClick={() => onRunTriage(alert)}
-            className="inline-flex items-center gap-2 rounded-lg bg-[#F4F4F5] px-4 py-2 text-xs font-semibold text-[#09090B] transition-all duration-150 hover:bg-white disabled:cursor-not-allowed disabled:opacity-60"
+            className="inline-flex items-center gap-2 rounded-[2px] bg-[#F4F4F5] px-4 py-2 text-xs font-semibold text-[#09090B] transition-all duration-150 hover:bg-white disabled:cursor-not-allowed disabled:opacity-60"
           >
             {loading ? (
               <>
@@ -457,7 +457,7 @@ export function InvestigationViewTab({
       </div>
 
       {/* 4-Step Pipeline Stepper Bar */}
-      <div className="rounded-xl border border-white/[0.08] bg-[#0F0F12] px-5 py-3.5">
+      <div className="rounded-[3px] border border-zinc-800 bg-[#0f1115] px-5 py-3.5">
         <div className="grid gap-3 md:grid-cols-4">
           {steps.map((s, idx) => (
             <div key={s.id} className="relative flex items-center gap-3">
@@ -473,7 +473,7 @@ export function InvestigationViewTab({
                   s.status === "ready" &&
                     "border-indigo-500/30 bg-indigo-500/10 text-indigo-200",
                   s.status === "idle" &&
-                    "border-white/[0.1] bg-[#0B0B0D] text-[#71717A]"
+                    "border-zinc-700 bg-[#09090b] text-[#71717A]"
                 )}
               >
                 {s.status === "running" ? (
@@ -499,22 +499,22 @@ export function InvestigationViewTab({
 
         {/* Per-Stage Execution Trace Bar */}
         {triageResult?.stage_timings && (
-          <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-white/[0.06] pt-2.5 font-mono text-[11px] tabular-nums text-[#A1A1AA]">
+          <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-zinc-800/80 pt-2.5 font-mono text-[11px] tabular-nums text-[#A1A1AA]">
             <span className="text-[#71717A]">Trace:</span>
-            <span className="rounded border border-white/[0.06] bg-[#0B0B0D] px-2 py-0.5">
+            <span className="rounded border border-zinc-800/80 bg-[#09090b] px-2 py-0.5">
               XGBoost {triageResult.stage_timings.stage1_ms.toFixed(1)}ms
             </span>
-            <span className="rounded border border-white/[0.06] bg-[#0B0B0D] px-2 py-0.5">
+            <span className="rounded border border-zinc-800/80 bg-[#09090b] px-2 py-0.5">
               AbuseIPDB {triageResult.stage_timings.intel_ms.toFixed(1)}ms
             </span>
-            <span className="rounded border border-white/[0.06] bg-[#0B0B0D] px-2 py-0.5">
+            <span className="rounded border border-zinc-800/80 bg-[#09090b] px-2 py-0.5">
               Gemini {triageResult.stage_timings.llm_ms.toFixed(0)}ms
             </span>
-            <span className="rounded border border-white/[0.06] bg-[#0B0B0D] px-2 py-0.5">
+            <span className="rounded border border-zinc-800/80 bg-[#09090b] px-2 py-0.5">
               Verifier {triageResult.stage_timings.verifier_ms.toFixed(1)}ms
             </span>
             {(manualSoarMs !== null || triageResult.stage_timings.soar_ms > 0) && (
-              <span className="rounded border border-white/[0.06] bg-[#0B0B0D] px-2 py-0.5">
+              <span className="rounded border border-zinc-800/80 bg-[#09090b] px-2 py-0.5">
                 SOAR / Discord{" "}
                 {(manualSoarMs ?? triageResult.stage_timings.soar_ms).toFixed(0)}ms
               </span>
@@ -527,14 +527,14 @@ export function InvestigationViewTab({
       </div>
 
       {error && (
-        <div className="flex items-start gap-2.5 rounded-xl border border-rose-500/35 bg-rose-500/10 p-4 text-xs text-rose-200">
+        <div className="flex items-start gap-2.5 rounded-[3px] border border-rose-500/35 bg-rose-500/10 p-4 text-xs text-rose-200">
           <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-rose-400" />
           <span>{error}</span>
         </div>
       )}
 
       {triageResult?.abstention_reason && (
-        <div className="flex items-start gap-3 rounded-xl border border-amber-500/40 bg-amber-500/10 p-4 text-xs text-amber-100">
+        <div className="flex items-start gap-3 rounded-[3px] border border-amber-500/40 bg-amber-500/10 p-4 text-xs text-amber-100">
           <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-400" />
           <div>
             <div className="font-semibold uppercase tracking-wider text-amber-300">
@@ -550,13 +550,13 @@ export function InvestigationViewTab({
         {/* Left Column (~60%) */}
         <div className="space-y-5 lg:col-span-7">
           {/* Verdict & Reasoning Card */}
-          <div className="rounded-xl border border-white/[0.08] bg-[#0F0F12] p-5">
+          <div className="rounded-[3px] border border-zinc-800 bg-[#0f1115] p-5">
             <div className="flex items-center justify-between gap-2">
               <h3 className="text-xs font-semibold uppercase tracking-wider text-[#A1A1AA]">
                 Verdict &amp; Analyst Reasoning
               </h3>
               {triageResult && (
-                <span className="rounded-md border border-white/[0.08] bg-[#0B0B0D] px-2 py-0.5 font-mono text-[11px] text-[#71717A]">
+                <span className="rounded-[2px] border border-zinc-800 bg-[#09090b] px-2 py-0.5 font-mono text-[11px] text-[#71717A]">
                   {triageResult.pipeline_mode}
                 </span>
               )}
@@ -568,7 +568,7 @@ export function InvestigationViewTab({
                 <div className="h-16 w-full animate-pulse rounded bg-white/[0.06]" />
               </div>
             ) : !triageResult ? (
-              <div className="mt-4 rounded-lg border border-dashed border-white/[0.1] bg-[#0B0B0D] p-5 text-center text-xs text-[#71717A]">
+              <div className="mt-4 rounded-[2px] border border-dashed border-zinc-700 bg-[#09090b] p-5 text-center text-xs text-[#71717A]">
                 Click <span className="font-medium text-[#F4F4F5]">Run Triage</span> to
                 execute Stage 1–3 analysis on this alert.
               </div>
@@ -590,17 +590,17 @@ export function InvestigationViewTab({
                     {VERDICT_META[triageResult.verdict].label}
                   </span>
 
-                  <span className="rounded-md border border-white/[0.08] bg-[#0B0B0D] px-2.5 py-1 font-mono text-xs tabular-nums text-[#F4F4F5]">
+                  <span className="rounded-[2px] border border-zinc-800 bg-[#09090b] px-2.5 py-1 font-mono text-xs tabular-nums text-[#F4F4F5]">
                     Stage 1: {(triageResult.stage1_score * 100).toFixed(1)}%
                   </span>
 
-                  <span className="rounded-md border border-white/[0.08] bg-[#0B0B0D] px-2.5 py-1 font-mono text-xs tabular-nums text-[#F4F4F5]">
+                  <span className="rounded-[2px] border border-zinc-800 bg-[#09090b] px-2.5 py-1 font-mono text-xs tabular-nums text-[#F4F4F5]">
                     Conf: {(triageResult.confidence * 100).toFixed(0)}%
                   </span>
 
                   <span
                     className={cn(
-                      "rounded-md border px-2.5 py-1 font-mono text-xs tabular-nums",
+                      "rounded-[2px] border px-2.5 py-1 font-mono text-xs tabular-nums",
                       triageResult.verification_passed
                         ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-300"
                         : "border-rose-500/35 bg-rose-500/10 text-rose-300"
@@ -611,7 +611,7 @@ export function InvestigationViewTab({
                   </span>
                 </div>
 
-                <div className="rounded-lg border border-white/[0.06] bg-[#0B0B0D] p-3.5 text-sm leading-relaxed text-[#F4F4F5]">
+                <div className="rounded-[2px] border border-zinc-800/80 bg-[#09090b] p-3.5 text-sm leading-relaxed text-[#F4F4F5]">
                   {triageResult.explanation}
                 </div>
               </div>
@@ -620,7 +620,7 @@ export function InvestigationViewTab({
 
           {/* Cited Evidence Grid */}
           {triageResult && (
-            <div className="rounded-xl border border-white/[0.08] bg-[#0F0F12] p-5">
+            <div className="rounded-[3px] border border-zinc-800 bg-[#0f1115] p-5">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <h3 className="text-xs font-semibold uppercase tracking-wider text-[#A1A1AA]">
                   Cited Evidence ({triageResult.cited_evidence.length})
@@ -631,7 +631,7 @@ export function InvestigationViewTab({
                   <button
                     type="button"
                     onClick={() => setShowDefenseRules((v) => !v)}
-                    className="inline-flex items-center gap-1.5 rounded-lg border border-indigo-500/35 bg-indigo-500/10 px-2.5 py-1 text-[11px] font-medium text-indigo-200 hover:bg-indigo-500/20"
+                    className="inline-flex items-center gap-1.5 rounded-[2px] border border-indigo-500/35 bg-indigo-500/10 px-2.5 py-1 text-[11px] font-medium text-indigo-200 hover:bg-indigo-500/20"
                   >
                     <FileCode2 className="h-3.5 w-3.5" />
                     {showDefenseRules ? "Hide Defense Rules" : "Generate Defense Rule"}
@@ -643,9 +643,9 @@ export function InvestigationViewTab({
                   <div
                     key={`${item.field}-${idx}`}
                     className={cn(
-                      "rounded-lg border p-3 text-xs transition-colors duration-150",
+                      "rounded-[2px] border p-3 text-xs transition-colors duration-150",
                       item.verified
-                        ? "border-emerald-500/25 bg-[#0B0B0D]"
+                        ? "border-emerald-500/25 bg-[#09090b]"
                         : "border-rose-500/35 bg-rose-500/[0.06]"
                     )}
                   >
@@ -673,7 +673,7 @@ export function InvestigationViewTab({
                         )}
                       </button>
                     </div>
-                    <div className="mt-1.5 truncate rounded border border-white/[0.06] bg-[#09090B] px-2 py-1 font-mono text-[11px] text-[#F4F4F5]">
+                    <div className="mt-1.5 truncate rounded border border-zinc-800/80 bg-[#09090B] px-2 py-1 font-mono text-[11px] text-[#F4F4F5]">
                       {item.value}
                     </div>
                     <p className="mt-1.5 text-[11px] leading-snug text-[#A1A1AA]">
@@ -687,19 +687,19 @@ export function InvestigationViewTab({
 
           {/* One-Click Defense Rule Snippets */}
           {showDefenseRules && (
-            <div className="rounded-xl border border-white/[0.08] bg-[#0F0F12] p-5">
+            <div className="rounded-[3px] border border-zinc-800 bg-[#0f1115] p-5">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <h3 className="text-xs font-semibold uppercase tracking-wider text-[#A1A1AA]">
                   Inert Defense Rule Snippets
                 </h3>
-                <div className="inline-flex rounded-lg border border-white/[0.08] bg-[#0B0B0D] p-0.5 text-[11px]">
+                <div className="inline-flex rounded-[2px] border border-zinc-800 bg-[#09090b] p-0.5 text-[11px]">
                   {(["nginx", "modsecurity", "sigma"] as const).map((tab) => (
                     <button
                       key={tab}
                       type="button"
                       onClick={() => setDefenseTab(tab)}
                       className={cn(
-                        "rounded-md px-2.5 py-1 font-medium capitalize",
+                        "rounded-[2px] px-2.5 py-1 font-medium capitalize",
                         defenseTab === tab
                           ? "bg-white/[0.1] text-[#F4F4F5]"
                           : "text-[#71717A] hover:text-[#A1A1AA]"
@@ -710,7 +710,7 @@ export function InvestigationViewTab({
                   ))}
                 </div>
               </div>
-              <pre className="mt-3 overflow-x-auto rounded-lg border border-white/[0.06] bg-[#0B0B0D] p-3.5 font-mono text-[11px] text-emerald-200/90">
+              <pre className="mt-3 overflow-x-auto rounded-[2px] border border-zinc-800/80 bg-[#09090b] p-3.5 font-mono text-[11px] text-emerald-200/90">
                 {generateDefenseRules(alert)[defenseTab]}
               </pre>
               <div className="mt-2 flex justify-end">
@@ -722,7 +722,7 @@ export function InvestigationViewTab({
                       generateDefenseRules(alert)[defenseTab]
                     )
                   }
-                  className="inline-flex items-center gap-1 rounded-lg border border-white/[0.08] bg-[#0B0B0D] px-2.5 py-1 text-[11px] text-[#A1A1AA] hover:text-[#F4F4F5]"
+                  className="inline-flex items-center gap-1 rounded-[2px] border border-zinc-800 bg-[#09090b] px-2.5 py-1 text-[11px] text-[#A1A1AA] hover:text-[#F4F4F5]"
                 >
                   <Copy className="h-3 w-3" />
                   Copy Rule
@@ -732,18 +732,18 @@ export function InvestigationViewTab({
           )}
 
           {/* Raw Telemetry Inspector */}
-          <div className="rounded-xl border border-white/[0.08] bg-[#0F0F12] p-5">
+          <div className="rounded-[3px] border border-zinc-800 bg-[#0f1115] p-5">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <h3 className="text-xs font-semibold uppercase tracking-wider text-[#A1A1AA]">
                 Telemetry Inspector
               </h3>
               <div className="flex items-center gap-2">
-                <div className="inline-flex rounded-lg border border-white/[0.08] bg-[#0B0B0D] p-0.5 text-[11px]">
+                <div className="inline-flex rounded-[2px] border border-zinc-800 bg-[#09090b] p-0.5 text-[11px]">
                   <button
                     type="button"
                     onClick={() => setTelemetryMode("structured")}
                     className={cn(
-                      "rounded-md px-2.5 py-1 font-medium transition-colors duration-150",
+                      "rounded-[2px] px-2.5 py-1 font-medium transition-colors duration-150",
                       telemetryMode === "structured"
                         ? "bg-white/[0.1] text-[#F4F4F5]"
                         : "text-[#71717A] hover:text-[#A1A1AA]"
@@ -755,7 +755,7 @@ export function InvestigationViewTab({
                     type="button"
                     onClick={() => setTelemetryMode("raw")}
                     className={cn(
-                      "rounded-md px-2.5 py-1 font-medium transition-colors duration-150",
+                      "rounded-[2px] px-2.5 py-1 font-medium transition-colors duration-150",
                       telemetryMode === "raw"
                         ? "bg-white/[0.1] text-[#F4F4F5]"
                         : "text-[#71717A] hover:text-[#A1A1AA]"
@@ -767,7 +767,7 @@ export function InvestigationViewTab({
                     type="button"
                     onClick={() => setTelemetryMode("ocsf")}
                     className={cn(
-                      "rounded-md px-2.5 py-1 font-medium transition-colors duration-150",
+                      "rounded-[2px] px-2.5 py-1 font-medium transition-colors duration-150",
                       telemetryMode === "ocsf"
                         ? "bg-white/[0.1] text-[#F4F4F5]"
                         : "text-[#71717A] hover:text-[#A1A1AA]"
@@ -790,7 +790,7 @@ export function InvestigationViewTab({
                       )
                     )
                   }
-                  className="inline-flex items-center gap-1 rounded-lg border border-white/[0.08] bg-[#0B0B0D] px-2.5 py-1 text-[11px] text-[#A1A1AA] hover:text-[#F4F4F5]"
+                  className="inline-flex items-center gap-1 rounded-[2px] border border-zinc-800 bg-[#09090b] px-2.5 py-1 text-[11px] text-[#A1A1AA] hover:text-[#F4F4F5]"
                 >
                   <Copy className="h-3 w-3" />
                   Copy {telemetryMode === "ocsf" ? "OCSF" : "JSON"}
@@ -799,7 +799,7 @@ export function InvestigationViewTab({
             </div>
 
             {telemetryMode === "structured" ? (
-              <dl className="mt-3 divide-y divide-white/[0.06] rounded-lg border border-white/[0.06] bg-[#0B0B0D] text-xs">
+              <dl className="mt-3 divide-y divide-zinc-800/80 rounded-[2px] border border-zinc-800/80 bg-[#09090b] text-xs">
                 {STRUCTURED_FIELDS.map((field) => {
                   const rawVal = alert.raw_payload[field];
                   const val =
@@ -820,11 +820,11 @@ export function InvestigationViewTab({
                 })}
               </dl>
             ) : telemetryMode === "ocsf" ? (
-              <pre className="mt-3 max-h-[380px] overflow-auto rounded-lg border border-white/[0.06] bg-[#0B0B0D] p-3.5 font-mono text-[11px] leading-relaxed text-emerald-200/90">
+              <pre className="mt-3 max-h-[380px] overflow-auto rounded-[2px] border border-zinc-800/80 bg-[#09090b] p-3.5 font-mono text-[11px] leading-relaxed text-emerald-200/90">
                 {JSON.stringify(toOcsfFinding(alert, triageResult), null, 2)}
               </pre>
             ) : (
-              <pre className="mt-3 max-h-[380px] overflow-auto rounded-lg border border-white/[0.06] bg-[#0B0B0D] p-3.5 font-mono text-[11px] leading-relaxed text-indigo-200/90">
+              <pre className="mt-3 max-h-[380px] overflow-auto rounded-[2px] border border-zinc-800/80 bg-[#09090b] p-3.5 font-mono text-[11px] leading-relaxed text-indigo-200/90">
                 {JSON.stringify(alert.raw_payload, null, 2)}
               </pre>
             )}
@@ -834,13 +834,13 @@ export function InvestigationViewTab({
         {/* Right Column (~40%) */}
         <div className="space-y-5 lg:col-span-5">
           {/* Threat Intel Card */}
-          <div className="rounded-xl border border-white/[0.08] bg-[#0F0F12] p-5">
+          <div className="rounded-[3px] border border-zinc-800 bg-[#0f1115] p-5">
             <div className="flex items-center justify-between gap-2">
               <h3 className="text-xs font-semibold uppercase tracking-wider text-[#A1A1AA]">
                 Threat Intel Enrichment
               </h3>
               {intel && (
-                <span className="rounded border border-white/[0.08] bg-[#0B0B0D] px-2 py-0.5 font-mono text-[10px] uppercase text-[#A1A1AA]">
+                <span className="rounded border border-zinc-800 bg-[#09090b] px-2 py-0.5 font-mono text-[10px] uppercase text-[#A1A1AA]">
                   {intel.source}
                 </span>
               )}
@@ -865,7 +865,7 @@ export function InvestigationViewTab({
                     className={cn(
                       "rounded-full border px-2 py-0.5 font-mono text-[11px] tabular-nums",
                       intel.is_private
-                        ? "border-white/[0.1] bg-[#0B0B0D] text-[#A1A1AA]"
+                        ? "border-zinc-700 bg-[#09090b] text-[#A1A1AA]"
                         : intel.abuse_confidence_score >= 50
                           ? "border-rose-500/35 bg-rose-500/10 text-rose-300"
                           : "border-emerald-500/35 bg-emerald-500/10 text-emerald-300"
@@ -902,7 +902,7 @@ export function InvestigationViewTab({
                   </div>
                 </div>
 
-                <div className="grid grid-cols-3 gap-2 rounded-lg border border-white/[0.06] bg-[#0B0B0D] p-2.5 text-[11px]">
+                <div className="grid grid-cols-3 gap-2 rounded-[2px] border border-zinc-800/80 bg-[#09090b] p-2.5 text-[11px]">
                   <div>
                     <div className="text-[#71717A]">Reports</div>
                     <div className="mt-0.5 font-mono tabular-nums text-[#F4F4F5]">
@@ -934,7 +934,7 @@ export function InvestigationViewTab({
           </div>
 
           {/* SOAR Playbook Actions */}
-          <div className="rounded-xl border border-white/[0.08] bg-[#0F0F12] p-5">
+          <div className="rounded-[3px] border border-zinc-800 bg-[#0f1115] p-5">
             <h3 className="text-xs font-semibold uppercase tracking-wider text-[#A1A1AA]">
               SOAR Playbook Actions
             </h3>
@@ -943,7 +943,7 @@ export function InvestigationViewTab({
                 type="button"
                 disabled={soarBusy !== null}
                 onClick={() => void handleSoar("block_ip")}
-                className="flex items-center justify-between rounded-lg border border-rose-500/30 bg-rose-500/10 px-3.5 py-2 text-xs font-medium text-rose-200 transition-colors duration-150 hover:bg-rose-500/20 disabled:opacity-50"
+                className="flex items-center justify-between rounded-[2px] border border-rose-500/30 bg-rose-500/10 px-3.5 py-2 text-xs font-medium text-rose-200 transition-colors duration-150 hover:bg-rose-500/20 disabled:opacity-50"
               >
                 <span className="inline-flex items-center gap-2">
                   <ShieldBan className="h-3.5 w-3.5 text-rose-400" />
@@ -956,7 +956,7 @@ export function InvestigationViewTab({
                 type="button"
                 disabled={soarBusy !== null}
                 onClick={() => void handleSoar("escalate_ticket")}
-                className="flex items-center justify-between rounded-lg border border-amber-500/30 bg-amber-500/10 px-3.5 py-2 text-xs font-medium text-amber-200 transition-colors duration-150 hover:bg-amber-500/20 disabled:opacity-50"
+                className="flex items-center justify-between rounded-[2px] border border-amber-500/30 bg-amber-500/10 px-3.5 py-2 text-xs font-medium text-amber-200 transition-colors duration-150 hover:bg-amber-500/20 disabled:opacity-50"
               >
                 <span className="inline-flex items-center gap-2">
                   <Ticket className="h-3.5 w-3.5 text-amber-400" />
@@ -973,7 +973,7 @@ export function InvestigationViewTab({
                 type="button"
                 disabled={soarBusy !== null}
                 onClick={() => void handleSoar("send_webhook")}
-                className="flex items-center justify-between rounded-lg border border-indigo-500/30 bg-indigo-500/10 px-3.5 py-2 text-xs font-medium text-indigo-200 transition-colors duration-150 hover:bg-indigo-500/20 disabled:opacity-50"
+                className="flex items-center justify-between rounded-[2px] border border-indigo-500/30 bg-indigo-500/10 px-3.5 py-2 text-xs font-medium text-indigo-200 transition-colors duration-150 hover:bg-indigo-500/20 disabled:opacity-50"
               >
                 <span className="inline-flex items-center gap-2">
                   <Bell className="h-3.5 w-3.5 text-indigo-400" />
@@ -987,7 +987,7 @@ export function InvestigationViewTab({
           </div>
 
           {/* Recent SOAR Audit Timeline */}
-          <div className="rounded-xl border border-white/[0.08] bg-[#0F0F12] p-5">
+          <div className="rounded-[3px] border border-zinc-800 bg-[#0f1115] p-5">
             <div className="flex items-center justify-between">
               <h3 className="text-xs font-semibold uppercase tracking-wider text-[#A1A1AA]">
                 SOAR Audit Timeline
@@ -1000,13 +1000,13 @@ export function InvestigationViewTab({
                 No SOAR actions recorded yet in this session.
               </p>
             ) : (
-              <div className="mt-3.5 space-y-3 border-l border-white/[0.08] pl-3.5">
+              <div className="mt-3.5 space-y-3 border-l border-zinc-800 pl-3.5">
                 {soarLogs.map((entry, idx) => (
                   <div key={`${entry.timestamp}-${idx}`} className="relative text-xs">
                     <span className="absolute -left-[19px] top-1.5 h-2 w-2 rounded-full border border-[#09090B] bg-indigo-400" />
                     <div className="flex flex-wrap items-center justify-between gap-1.5">
                       <div className="flex items-center gap-1.5">
-                        <span className="rounded border border-white/[0.08] bg-[#0B0B0D] px-1.5 py-0.5 font-mono text-[10px] text-[#F4F4F5]">
+                        <span className="rounded border border-zinc-800 bg-[#09090b] px-1.5 py-0.5 font-mono text-[10px] text-[#F4F4F5]">
                           {entry.action}
                         </span>
                         <span className="font-mono text-[11px] text-indigo-300">
@@ -1027,7 +1027,7 @@ export function InvestigationViewTab({
           </div>
 
           {/* Follow-Up Case Copilot */}
-          <div className="rounded-xl border border-white/[0.08] bg-[#0F0F12] p-5">
+          <div className="rounded-[3px] border border-zinc-800 bg-[#0f1115] p-5">
             <div className="flex items-center justify-between">
               <h3 className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-[#A1A1AA]">
                 <Bot className="h-3.5 w-3.5 text-indigo-300" />
@@ -1044,10 +1044,10 @@ export function InvestigationViewTab({
                   <div
                     key={m.id}
                     className={cn(
-                      "rounded-lg border px-3 py-2",
+                      "rounded-[2px] border px-3 py-2",
                       m.role === "user"
                         ? "border-indigo-500/25 bg-indigo-500/10 text-indigo-100"
-                        : "border-white/[0.06] bg-[#0B0B0D] text-[#F4F4F5]"
+                        : "border-zinc-800/80 bg-[#09090b] text-[#F4F4F5]"
                     )}
                   >
                     <div className="mb-0.5 font-mono text-[10px] uppercase text-[#71717A]">
@@ -1065,12 +1065,12 @@ export function InvestigationViewTab({
                 value={copilotInput}
                 onChange={(e) => setCopilotInput(e.target.value)}
                 placeholder="Ask follow-up (e.g., What is the risk of this payload?)"
-                className="flex-1 rounded-lg border border-white/[0.08] bg-[#0B0B0D] px-3 py-1.5 text-xs text-[#F4F4F5] placeholder:text-[#71717A] focus:border-indigo-500/50 focus:outline-none"
+                className="flex-1 rounded-[2px] border border-zinc-800 bg-[#09090b] px-3 py-1.5 text-xs text-[#F4F4F5] placeholder:text-[#71717A] focus:border-indigo-500/50 focus:outline-none"
               />
               <button
                 type="submit"
                 disabled={copilotBusy || !copilotInput.trim()}
-                className="inline-flex items-center gap-1 rounded-lg bg-[#F4F4F5] px-3 py-1.5 text-xs font-semibold text-[#09090B] hover:bg-white disabled:opacity-50"
+                className="inline-flex items-center gap-1 rounded-[2px] bg-[#F4F4F5] px-3 py-1.5 text-xs font-semibold text-[#09090B] hover:bg-white disabled:opacity-50"
               >
                 {copilotBusy ? (
                   <Loader2 className="h-3.5 w-3.5 animate-spin" />

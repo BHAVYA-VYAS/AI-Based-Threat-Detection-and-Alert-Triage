@@ -100,10 +100,10 @@ export function CommandPalette({
       onClick={onClose}
     >
       <div
-        className="w-full max-w-xl overflow-hidden rounded-xl border border-white/[0.12] bg-[#0F0F12] shadow-2xl"
+        className="w-full max-w-xl overflow-hidden rounded-[3px] border border-zinc-700 bg-[#0f1115] "
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="flex items-center gap-2.5 border-b border-white/[0.08] px-4 py-3">
+        <div className="flex items-center gap-2.5 border-b border-zinc-800 px-4 py-3">
           <Search className="h-4 w-4 text-[#71717A]" />
           <input
             autoFocus
@@ -113,7 +113,7 @@ export function CommandPalette({
             placeholder="Jump to view, search alert ID, IP, incident, or run triage..."
             className="flex-1 bg-transparent text-sm text-[#F4F4F5] placeholder:text-[#71717A] focus:outline-none"
           />
-          <kbd className="rounded border border-white/[0.1] bg-[#0B0B0D] px-1.5 py-0.5 font-mono text-[10px] text-[#71717A]">
+          <kbd className="rounded border border-zinc-700 bg-[#09090b] px-1.5 py-0.5 font-mono text-[10px] text-[#71717A]">
             ESC
           </kbd>
         </div>
@@ -125,7 +125,7 @@ export function CommandPalette({
               onRunTriageActive();
               onClose();
             }}
-            className="flex w-full items-center justify-between rounded-lg px-3 py-2 text-left text-[#F4F4F5] hover:bg-indigo-500/15"
+            className="flex w-full items-center justify-between rounded-[2px] px-3 py-2 text-left text-[#F4F4F5] hover:bg-indigo-500/15"
           >
             <span className="flex items-center gap-2 font-medium">
               <Play className="h-3.5 w-3.5 text-indigo-300" />
@@ -141,7 +141,7 @@ export function CommandPalette({
                 onClose();
                 onOpenDemoModal();
               }}
-              className="flex w-full items-center justify-between rounded-lg px-3 py-2 text-left text-[#F4F4F5] hover:bg-rose-500/15"
+              className="flex w-full items-center justify-between rounded-[2px] px-3 py-2 text-left text-[#F4F4F5] hover:bg-rose-500/15"
             >
               <span className="flex items-center gap-2 font-medium">
                 <Play className="h-3.5 w-3.5 text-rose-300" />
@@ -166,7 +166,7 @@ export function CommandPalette({
                       onNavigate(v.id);
                       onClose();
                     }}
-                    className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-[#A1A1AA] hover:bg-white/[0.06] hover:text-[#F4F4F5]"
+                    className="flex w-full items-center gap-2 rounded-[2px] px-3 py-2 text-left text-[#A1A1AA] hover:bg-white/[0.06] hover:text-[#F4F4F5]"
                   >
                     <Icon className="h-3.5 w-3.5" />
                     <span>{v.label}</span>
@@ -189,7 +189,7 @@ export function CommandPalette({
                     onSelectAlert(a);
                     onClose();
                   }}
-                  className="flex w-full items-center justify-between gap-2 rounded-lg px-3 py-2 text-left hover:bg-white/[0.06]"
+                  className="flex w-full items-center justify-between gap-2 rounded-[2px] px-3 py-2 text-left hover:bg-white/[0.06]"
                 >
                   <span className="truncate text-[#F4F4F5]">
                     <span className="mr-2 font-mono text-indigo-300">{a.alert_id}</span>
@@ -216,7 +216,7 @@ export function CommandPalette({
                     onNavigate("incidents");
                     onClose();
                   }}
-                  className="flex w-full items-center justify-between rounded-lg px-3 py-2 text-left hover:bg-white/[0.06]"
+                  className="flex w-full items-center justify-between rounded-[2px] px-3 py-2 text-left hover:bg-white/[0.06]"
                 >
                   <span className="font-mono text-[#F4F4F5]">
                     {inc.incident_id} • {inc.sip}

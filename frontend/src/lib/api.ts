@@ -219,8 +219,15 @@ export async function fetchHealth(): Promise<HealthResponse> {
   return res.json() as Promise<HealthResponse>;
 }
 
-export async function fetchAlerts(limit = 20): Promise<AlertInput[]> {
-  const res = await fetch(`${API_BASE_URL}/api/alerts?limit=${limit}`, {
+export async function fetchAlerts(
+  limit = 20,
+  sampleLimit?: number
+): Promise<AlertInput[]> {
+  const qs =
+    sampleLimit !== undefined
+      ? `limit=${limit}&sample_limit=${sampleLimit}`
+      : `limit=${limit}`;
+  const res = await fetch(`${API_BASE_URL}/api/alerts?${qs}`, {
     cache: "no-store",
   });
   if (!res.ok) {

@@ -94,10 +94,10 @@ export function LaunchDemoModal({
       onClick={onClose}
     >
       <div
-        className="w-full max-w-2xl overflow-hidden rounded-xl border border-white/[0.12] bg-[#0F0F12] shadow-2xl"
+        className="w-full max-w-2xl overflow-hidden rounded-[3px] border border-zinc-700 bg-[#0f1115] "
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="flex items-center justify-between border-b border-white/[0.08] px-5 py-4">
+        <div className="flex items-center justify-between border-b border-zinc-800 px-5 py-4">
           <div className="flex items-center gap-2">
             <Sparkles className="h-4 w-4 text-indigo-300" />
             <div>
@@ -129,10 +129,10 @@ export function LaunchDemoModal({
                   type="button"
                   onClick={() => setSelectedId(sc.id)}
                   className={cn(
-                    "flex flex-col justify-between rounded-xl border p-3.5 text-left transition-all duration-150",
+                    "flex flex-col justify-between rounded-[3px] border p-3.5 text-left transition-all duration-150",
                     active
                       ? "border-indigo-400 bg-indigo-500/10 ring-1 ring-indigo-500/30"
-                      : "border-white/[0.08] bg-[#0B0B0D] hover:border-white/[0.16]"
+                      : "border-zinc-800 bg-[#09090b] hover:border-white/[0.16]"
                   )}
                 >
                   <div>
@@ -148,7 +148,7 @@ export function LaunchDemoModal({
                       {sc.subtitle}
                     </p>
                   </div>
-                  <div className="mt-3 space-y-1 border-t border-white/[0.06] pt-2">
+                  <div className="mt-3 space-y-1 border-t border-zinc-800/80 pt-2">
                     {sc.preview_labels.slice(0, 3).map((lbl) => (
                       <div
                         key={lbl}
@@ -165,7 +165,7 @@ export function LaunchDemoModal({
 
           {/* Controls Row */}
           <div className="grid gap-3 sm:grid-cols-2">
-            <div className="rounded-xl border border-white/[0.08] bg-[#0B0B0D] p-3.5">
+            <div className="rounded-[3px] border border-zinc-800 bg-[#09090b] p-3.5">
               <div className="text-[11px] font-medium uppercase tracking-wider text-[#71717A]">
                 Replay Pace
               </div>
@@ -174,10 +174,10 @@ export function LaunchDemoModal({
                   type="button"
                   onClick={() => setPace("fast")}
                   className={cn(
-                    "rounded-lg border px-2.5 py-1.5 font-medium",
+                    "rounded-[2px] border px-2.5 py-1.5 font-medium",
                     pace === "fast"
                       ? "border-indigo-500/45 bg-indigo-500/15 text-indigo-200"
-                      : "border-white/[0.08] bg-[#0F0F12] text-[#A1A1AA]"
+                      : "border-zinc-800 bg-[#0f1115] text-[#A1A1AA]"
                   )}
                 >
                   Fast (1s gap)
@@ -186,10 +186,10 @@ export function LaunchDemoModal({
                   type="button"
                   onClick={() => setPace("presentation")}
                   className={cn(
-                    "rounded-lg border px-2.5 py-1.5 font-medium",
+                    "rounded-[2px] border px-2.5 py-1.5 font-medium",
                     pace === "presentation"
                       ? "border-indigo-500/45 bg-indigo-500/15 text-indigo-200"
-                      : "border-white/[0.08] bg-[#0F0F12] text-[#A1A1AA]"
+                      : "border-zinc-800 bg-[#0f1115] text-[#A1A1AA]"
                   )}
                 >
                   Presentation (3s)
@@ -197,7 +197,7 @@ export function LaunchDemoModal({
               </div>
             </div>
 
-            <div className="rounded-xl border border-white/[0.08] bg-[#0B0B0D] p-3.5">
+            <div className="rounded-[3px] border border-zinc-800 bg-[#09090b] p-3.5">
               <div className="text-[11px] font-medium uppercase tracking-wider text-[#71717A]">
                 Discord Webhook
               </div>
@@ -206,10 +206,10 @@ export function LaunchDemoModal({
                   type="button"
                   onClick={() => setNotifyDiscord(false)}
                   className={cn(
-                    "rounded-lg border px-2.5 py-1.5 font-medium",
+                    "rounded-[2px] border px-2.5 py-1.5 font-medium",
                     !notifyDiscord
                       ? "border-emerald-500/40 bg-emerald-500/15 text-emerald-200"
-                      : "border-white/[0.08] bg-[#0F0F12] text-[#A1A1AA]"
+                      : "border-zinc-800 bg-[#0f1115] text-[#A1A1AA]"
                   )}
                 >
                   OFF — Dry Run
@@ -218,10 +218,10 @@ export function LaunchDemoModal({
                   type="button"
                   onClick={() => setNotifyDiscord(true)}
                   className={cn(
-                    "rounded-lg border px-2.5 py-1.5 font-medium",
+                    "rounded-[2px] border px-2.5 py-1.5 font-medium",
                     notifyDiscord
                       ? "border-rose-500/40 bg-rose-500/15 text-rose-200"
-                      : "border-white/[0.08] bg-[#0F0F12] text-[#A1A1AA]"
+                      : "border-zinc-800 bg-[#0f1115] text-[#A1A1AA]"
                   )}
                 >
                   ON — Live Embeds
@@ -231,13 +231,13 @@ export function LaunchDemoModal({
           </div>
 
           {/* Footer */}
-          <div className="flex flex-wrap items-center justify-between gap-3 border-t border-white/[0.08] pt-4">
+          <div className="flex flex-wrap items-center justify-between gap-3 border-t border-zinc-800 pt-4">
             <div>
               {demoCount > 0 && !confirmClear && (
                 <button
                   type="button"
                   onClick={() => setConfirmClear(true)}
-                  className="inline-flex items-center gap-1.5 rounded-lg border border-white/[0.1] bg-[#0B0B0D] px-3 py-1.5 text-xs text-[#A1A1AA] hover:border-rose-500/40 hover:text-rose-300"
+                  className="inline-flex items-center gap-1.5 rounded-[2px] border border-zinc-700 bg-[#09090b] px-3 py-1.5 text-xs text-[#A1A1AA] hover:border-rose-500/40 hover:text-rose-300"
                 >
                   <Trash2 className="h-3.5 w-3.5" />
                   Clear Demo Data ({demoCount})
@@ -250,7 +250,7 @@ export function LaunchDemoModal({
                     type="button"
                     disabled={clearing}
                     onClick={() => void handleClear()}
-                    className="rounded-lg border border-rose-500/40 bg-rose-500/20 px-2.5 py-1 font-medium text-rose-200 hover:bg-rose-500/30"
+                    className="rounded-[2px] border border-rose-500/40 bg-rose-500/20 px-2.5 py-1 font-medium text-rose-200 hover:bg-rose-500/30"
                   >
                     {clearing ? "Clearing..." : "Confirm"}
                   </button>
@@ -269,7 +269,7 @@ export function LaunchDemoModal({
               type="button"
               disabled={busy || isRunning}
               onClick={() => void handleStart()}
-              className="inline-flex items-center gap-2 rounded-lg bg-[#F4F4F5] px-4 py-2 text-xs font-semibold text-[#09090B] hover:bg-white disabled:cursor-not-allowed disabled:opacity-50"
+              className="inline-flex items-center gap-2 rounded-[2px] bg-[#F4F4F5] px-4 py-2 text-xs font-semibold text-[#09090B] hover:bg-white disabled:cursor-not-allowed disabled:opacity-50"
             >
               {busy || isRunning ? (
                 <>

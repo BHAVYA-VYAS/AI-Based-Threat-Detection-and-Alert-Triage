@@ -45,7 +45,18 @@ _TECHNIQUE_RULES: tuple[tuple[tuple[str, ...], dict[str, str]], ...] = (
         },
     ),
     (
-        ("wp-login", "admin", "basic auth", "brute", "login", "暴力猜解", "权限绕过"),
+        (
+            "weak password",
+            "empty password",
+            "weak credentials",
+            "brute force",
+            "credential stuffing",
+            "default password",
+            "basic authentication",
+            "弱口令",
+            "空口令",
+            "暴力猜解",
+        ),
         {
             "tactic": "Initial Access",
             "technique_id": "T1078",

@@ -71,7 +71,7 @@ export function ThreatIntelTab({
     <section className="space-y-5">
       {/* KPI Strip */}
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-        <div className="rounded-xl border border-white/[0.08] bg-[#0F0F12] p-4">
+        <div className="rounded-[3px] border border-zinc-800 bg-[#0f1115] p-4">
           <div className="flex items-center justify-between text-xs text-[#A1A1AA]">
             <span>Unique Source IPs</span>
             <Globe className="h-3.5 w-3.5 text-indigo-300" />
@@ -81,7 +81,7 @@ export function ThreatIntelTab({
           </div>
         </div>
 
-        <div className="rounded-xl border border-white/[0.08] bg-[#0F0F12] p-4">
+        <div className="rounded-[3px] border border-zinc-800 bg-[#0f1115] p-4">
           <div className="flex items-center justify-between text-xs text-[#A1A1AA]">
             <span>High-Risk IPs (≥50)</span>
             <ShieldAlert className="h-3.5 w-3.5 text-rose-400" />
@@ -93,7 +93,7 @@ export function ThreatIntelTab({
           </div>
         </div>
 
-        <div className="rounded-xl border border-white/[0.08] bg-[#0F0F12] p-4">
+        <div className="rounded-[3px] border border-zinc-800 bg-[#0f1115] p-4">
           <div className="flex items-center justify-between text-xs text-[#A1A1AA]">
             <span>Blocked IPs (SOAR)</span>
             <ShieldBan className="h-3.5 w-3.5 text-amber-400" />
@@ -103,7 +103,7 @@ export function ThreatIntelTab({
           </div>
         </div>
 
-        <div className="rounded-xl border border-white/[0.08] bg-[#0F0F12] p-4">
+        <div className="rounded-[3px] border border-zinc-800 bg-[#0f1115] p-4">
           <div className="flex items-center justify-between text-xs text-[#A1A1AA]">
             <span>Persisted Live Events</span>
             <Radar className="h-3.5 w-3.5 text-emerald-400" />
@@ -115,7 +115,7 @@ export function ThreatIntelTab({
       </div>
 
       {/* Interactive IOC Lookup Bar */}
-      <div className="rounded-xl border border-white/[0.08] bg-[#0F0F12] p-5">
+      <div className="rounded-[3px] border border-zinc-800 bg-[#0f1115] p-5">
         <h3 className="text-xs font-semibold uppercase tracking-wider text-[#A1A1AA]">
           On-Demand IOC &amp; Payload Lookup (Zero DB Pollution)
         </h3>
@@ -128,19 +128,19 @@ export function ThreatIntelTab({
             value={lookupIp}
             onChange={(e) => setLookupIp(e.target.value)}
             placeholder="Source IP (e.g., 204.215.41.40)"
-            className="rounded-lg border border-white/[0.08] bg-[#0B0B0D] px-3 py-2 font-mono text-xs text-[#F4F4F5] placeholder:text-[#71717A] focus:border-indigo-500/50 focus:outline-none md:col-span-4"
+            className="rounded-[2px] border border-zinc-800 bg-[#09090b] px-3 py-2 font-mono text-xs text-[#F4F4F5] placeholder:text-[#71717A] focus:border-indigo-500/50 focus:outline-none md:col-span-4"
           />
           <input
             type="text"
             value={lookupPayload}
             onChange={(e) => setLookupPayload(e.target.value)}
             placeholder="Optional URI or payload (e.g., /wp-login.php?id=1 UNION SELECT 1,2)"
-            className="rounded-lg border border-white/[0.08] bg-[#0B0B0D] px-3 py-2 font-mono text-xs text-[#F4F4F5] placeholder:text-[#71717A] focus:border-indigo-500/50 focus:outline-none md:col-span-6"
+            className="rounded-[2px] border border-zinc-800 bg-[#09090b] px-3 py-2 font-mono text-xs text-[#F4F4F5] placeholder:text-[#71717A] focus:border-indigo-500/50 focus:outline-none md:col-span-6"
           />
           <button
             type="submit"
             disabled={lookupBusy}
-            className="inline-flex items-center justify-center gap-1.5 rounded-lg bg-[#F4F4F5] px-4 py-2 text-xs font-semibold text-[#09090B] hover:bg-white disabled:opacity-50 md:col-span-2"
+            className="inline-flex items-center justify-center gap-1.5 rounded-[2px] bg-[#F4F4F5] px-4 py-2 text-xs font-semibold text-[#09090B] hover:bg-white disabled:opacity-50 md:col-span-2"
           >
             {lookupBusy ? (
               <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -152,7 +152,7 @@ export function ThreatIntelTab({
         </form>
 
         {lookupResult && (
-          <div className="mt-3.5 grid gap-3 rounded-lg border border-white/[0.08] bg-[#0B0B0D] p-3.5 text-xs sm:grid-cols-3">
+          <div className="mt-3.5 grid gap-3 rounded-[2px] border border-zinc-800 bg-[#09090b] p-3.5 text-xs sm:grid-cols-3">
             <div>
               <div className="text-[#71717A]">Risk &amp; Rule Match</div>
               <div className="mt-1 flex items-center gap-2">
@@ -188,7 +188,7 @@ export function ThreatIntelTab({
                 {lookupResult.mitre_techniques.map((m) => (
                   <span
                     key={m.technique_id}
-                    className="rounded border border-white/[0.08] bg-[#0F0F12] px-1.5 py-0.5 text-[10px]"
+                    className="rounded border border-zinc-800 bg-[#0f1115] px-1.5 py-0.5 text-[10px]"
                   >
                     {m.technique_id}
                   </span>
@@ -201,15 +201,15 @@ export function ThreatIntelTab({
 
       {/* Main Grid: Source IP Table + Top Targeted Endpoints */}
       <div className="grid gap-5 lg:grid-cols-12">
-        <div className="overflow-hidden rounded-xl border border-white/[0.08] bg-[#0F0F12] lg:col-span-7">
-          <div className="flex items-center justify-between border-b border-white/[0.08] px-4 py-3">
+        <div className="overflow-hidden rounded-[3px] border border-zinc-800 bg-[#0f1115] lg:col-span-7">
+          <div className="flex items-center justify-between border-b border-zinc-800 px-4 py-3">
             <h3 className="text-xs font-semibold uppercase tracking-wider text-[#A1A1AA]">
               Source IP Reputation (Click IP to filter Queue)
             </h3>
             <button
               type="button"
               onClick={() => setSortBy((s) => (s === "score" ? "hits" : "score"))}
-              className="inline-flex items-center gap-1 rounded border border-white/[0.08] bg-[#0B0B0D] px-2 py-1 text-[11px] text-[#A1A1AA] hover:text-[#F4F4F5]"
+              className="inline-flex items-center gap-1 rounded border border-zinc-800 bg-[#09090b] px-2 py-1 text-[11px] text-[#A1A1AA] hover:text-[#F4F4F5]"
             >
               <ArrowUpDown className="h-3 w-3" />
               Sort: {sortBy === "score" ? "Abuse Score" : "Hits"}
@@ -223,7 +223,7 @@ export function ThreatIntelTab({
           ) : (
             <div className="overflow-x-auto">
               <table className="w-full text-left text-xs">
-                <thead className="border-b border-white/[0.08] bg-[#0B0B0D] text-[10px] uppercase text-[#71717A]">
+                <thead className="border-b border-zinc-800 bg-[#09090b] text-[10px] uppercase text-[#71717A]">
                   <tr>
                     <th className="px-4 py-2.5">Source IP</th>
                     <th className="px-3 py-2.5">Score</th>
@@ -232,12 +232,12 @@ export function ThreatIntelTab({
                     <th className="px-4 py-2.5 text-right">Last Seen</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-white/[0.06]">
+                <tbody className="divide-y divide-zinc-800/80">
                   {sortedIps.map((row) => (
                     <tr
                       key={row.ip}
                       onClick={() => onFilterQueueByIp(row.ip)}
-                      className="cursor-pointer hover:bg-[#141418]"
+                      className="cursor-pointer hover:bg-[#14171d]"
                     >
                       <td className="px-4 py-2.5 font-mono text-[#F4F4F5]">
                         <div className="flex items-center gap-2">
@@ -278,7 +278,7 @@ export function ThreatIntelTab({
           )}
         </div>
 
-        <div className="rounded-xl border border-white/[0.08] bg-[#0F0F12] p-5 lg:col-span-5">
+        <div className="rounded-[3px] border border-zinc-800 bg-[#0f1115] p-5 lg:col-span-5">
           <h3 className="text-xs font-semibold uppercase tracking-wider text-[#A1A1AA]">
             Top Attacked Endpoints
           </h3>

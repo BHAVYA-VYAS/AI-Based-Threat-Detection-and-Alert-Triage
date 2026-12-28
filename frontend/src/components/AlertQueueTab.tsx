@@ -25,26 +25,22 @@ interface AlertQueueTabProps {
   onSelectAndInvestigate: (alert: AlertInput) => void;
 }
 
-const SEVERITY_BADGE: Record<Severity, { pill: string; dot: string; leftBar: string }> = {
+const SEVERITY_STYLES: Record<Severity, { badge: string; rowBorder: string }> = {
   critical: {
-    pill: "border-rose-500/30 bg-rose-500/10 text-rose-300",
-    dot: "bg-rose-400",
-    leftBar: "bg-rose-500",
+    badge: "border-rose-500/35 bg-rose-500/10 text-rose-300",
+    rowBorder: "border-l-rose-500",
   },
   high: {
-    pill: "border-orange-500/30 bg-orange-500/10 text-orange-300",
-    dot: "bg-orange-400",
-    leftBar: "bg-orange-500",
+    badge: "border-amber-500/35 bg-amber-500/10 text-amber-300",
+    rowBorder: "border-l-amber-500",
   },
   medium: {
-    pill: "border-amber-500/30 bg-amber-500/10 text-amber-300",
-    dot: "bg-amber-400",
-    leftBar: "bg-amber-500",
+    badge: "border-yellow-500/25 bg-yellow-500/5 text-yellow-200/80",
+    rowBorder: "border-l-slate-500",
   },
   low: {
-    pill: "border-emerald-500/30 bg-emerald-500/10 text-emerald-300",
-    dot: "bg-emerald-400",
-    leftBar: "bg-emerald-500",
+    badge: "border-zinc-700 bg-[#14171d] text-zinc-400",
+    rowBorder: "border-l-zinc-700",
   },
 };
 
@@ -56,7 +52,6 @@ export function AlertQueueTab({
   selectedAlertId,
   loading,
   isLiveData,
-  autoRefresh,
   initialSearch = "",
   onSelectAndInvestigate,
 }: AlertQueueTabProps) {
@@ -65,6 +60,7 @@ export function AlertQueueTab({
   useEffect(() => {
     if (initialSearch) setQuery(initialSearch);
   }, [initialSearch]);
+
   const [severityFilter, setSeverityFilter] = useState<SeverityFilter>("all");
   const [liveOnly, setLiveOnly] = useState(false);
   const [focusIdx, setFocusIdx] = useState<number>(0);
@@ -128,106 +124,105 @@ export function AlertQueueTab({
   }, [filteredAlerts, focusIdx, onSelectAndInvestigate]);
 
   return (
-    <section className="space-y-5">
-      {/* 4-Card KPI Strip computed from real API data */}
-      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-        <div className="rounded-xl border border-white/[0.08] bg-[#0F0F12] p-4 transition-colors duration-150 hover:bg-[#141418]">
-          <div className="flex items-center justify-between text-xs text-[#A1A1AA]">
+    <section className="space-y-3">
+      {/* Compact 4-Card KPI Strip */}
+      <div className="grid gap-2.5 sm:grid-cols-2 xl:grid-cols-4">
+        <div className="rounded-[3px] border border-zinc-800 bg-[#0f1115] px-3.5 py-2.5">
+          <div className="flex items-center justify-between font-mono text-[10px] uppercase tracking-wider text-zinc-500">
             <span>Total Loaded Alerts</span>
-            <Layers className="h-3.5 w-3.5 text-[#71717A]" />
+            <Layers className="h-3.5 w-3.5 text-zinc-500" />
           </div>
-          <div className="mt-2 flex items-baseline gap-2">
-            <span className="font-mono text-2xl font-semibold tabular-nums text-[#F4F4F5]">
+          <div className="mt-1.5 flex items-baseline gap-2">
+            <span className="font-mono text-xl font-semibold tabular-nums text-zinc-100">
               {loading ? "—" : kpis.total}
             </span>
-            <span className="text-[11px] text-[#71717A]">
-              {isLiveData ? "SecAlertBench + Live" : "Fallback samples"}
+            <span className="font-mono text-[10px] text-zinc-500">
+              {isLiveData ? "SecAlertBench + Live" : "Fallback"}
             </span>
           </div>
         </div>
 
-        <div className="rounded-xl border border-white/[0.08] bg-[#0F0F12] p-4 transition-colors duration-150 hover:bg-[#141418]">
-          <div className="flex items-center justify-between text-xs text-[#A1A1AA]">
-            <span>Live Stream Alerts</span>
+        <div className="rounded-[3px] border border-zinc-800 bg-[#0f1115] px-3.5 py-2.5">
+          <div className="flex items-center justify-between font-mono text-[10px] uppercase tracking-wider text-zinc-500">
+            <span>Live / Demo Stream</span>
             <Radio className="h-3.5 w-3.5 text-rose-400" />
           </div>
-          <div className="mt-2 flex items-baseline gap-2">
-            <span className="font-mono text-2xl font-semibold tabular-nums text-[#F4F4F5]">
+          <div className="mt-1.5 flex items-baseline gap-2">
+            <span className="font-mono text-xl font-semibold tabular-nums text-zinc-100">
               {loading ? "—" : kpis.liveCount}
             </span>
-            <span className="text-[11px] text-[#71717A]">via POST /api/ingest</span>
+            <span className="font-mono text-[10px] text-zinc-500">POST /api/ingest</span>
           </div>
         </div>
 
-        <div className="rounded-xl border border-white/[0.08] bg-[#0F0F12] p-4 transition-colors duration-150 hover:bg-[#141418]">
-          <div className="flex items-center justify-between text-xs text-[#A1A1AA]">
-            <span>Critical / High Severity</span>
+        <div className="rounded-[3px] border border-zinc-800 bg-[#0f1115] px-3.5 py-2.5">
+          <div className="flex items-center justify-between font-mono text-[10px] uppercase tracking-wider text-zinc-500">
+            <span>Critical / High</span>
             <ShieldAlert className="h-3.5 w-3.5 text-amber-400" />
           </div>
-          <div className="mt-2 flex items-baseline gap-2">
-            <span className="font-mono text-2xl font-semibold tabular-nums text-[#F4F4F5]">
+          <div className="mt-1.5 flex items-baseline gap-2">
+            <span className="font-mono text-xl font-semibold tabular-nums text-zinc-100">
               {loading ? "—" : kpis.critHighCount}
             </span>
-            <span className="text-[11px] text-[#71717A]">priority triage queue</span>
+            <span className="font-mono text-[10px] text-zinc-500">priority queue</span>
           </div>
         </div>
 
-        <div className="rounded-xl border border-white/[0.08] bg-[#0F0F12] p-4 transition-colors duration-150 hover:bg-[#141418]">
-          <div className="flex items-center justify-between text-xs text-[#A1A1AA]">
-            <span>Stream &amp; Ops KPIs</span>
+        <div className="rounded-[3px] border border-zinc-800 bg-[#0f1115] px-3.5 py-2.5">
+          <div className="flex items-center justify-between font-mono text-[10px] uppercase tracking-wider text-zinc-500">
+            <span>SOC Ops KPIs</span>
             <Activity className="h-3.5 w-3.5 text-emerald-400" />
           </div>
-          <div className="mt-2 flex items-center justify-between gap-2 text-xs">
-            <span className="font-mono text-[#F4F4F5]">
-              MTTC: {formatMttc(opsKpis?.avg_mttc_seconds)}
-            </span>
-            <span className="font-mono text-indigo-300">
-              Inc: {opsKpis?.open_incidents ?? 0}
-            </span>
-            <span className="font-mono text-emerald-300">
-              Auto:{" "}
-              {opsKpis?.auto_triaged_pct !== null &&
-              opsKpis?.auto_triaged_pct !== undefined
-                ? `${opsKpis.auto_triaged_pct}%`
-                : "—"}
-            </span>
-          </div>
-          <div className="mt-1 flex items-center gap-1.5 text-[11px] text-[#71717A]">
-            <span
-              className={cn(
-                "h-1.5 w-1.5 rounded-full",
-                autoRefresh ? "animate-pulse bg-emerald-400" : "bg-[#71717A]"
-              )}
-            />
-            <span>{autoRefresh ? "Auto-Refresh 5s ON" : "Manual Refresh"}</span>
+          <div className="mt-1.5 grid grid-cols-3 gap-2 font-mono text-[11px] tabular-nums">
+            <div>
+              <div className="text-[10px] text-zinc-500">MTTC</div>
+              <div className="font-semibold text-zinc-100">
+                {formatMttc(opsKpis?.avg_mttc_seconds)}
+              </div>
+            </div>
+            <div>
+              <div className="text-[10px] text-zinc-500">Incidents</div>
+              <div className="font-semibold text-indigo-300">
+                {opsKpis?.open_incidents ?? 0}
+              </div>
+            </div>
+            <div>
+              <div className="text-[10px] text-zinc-500">Auto-Triaged</div>
+              <div className="font-semibold text-emerald-300">
+                {opsKpis?.auto_triaged_pct !== null &&
+                opsKpis?.auto_triaged_pct !== undefined
+                  ? `${opsKpis.auto_triaged_pct}%`
+                  : "—"}
+              </div>
+            </div>
           </div>
         </div>
       </div>
 
-      {/* Search & Filter Toolbar */}
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-white/[0.08] bg-[#0F0F12] p-3">
+      {/* Compact Search & Filter Toolbar */}
+      <div className="flex flex-wrap items-center justify-between gap-2 rounded-[3px] border border-zinc-800 bg-[#0f1115] p-2">
         <div className="relative min-w-[240px] flex-1">
-          <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[#71717A]" />
+          <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-zinc-500" />
           <input
             type="text"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="Search by Alert ID, title, source IP, or protocol..."
-            className="w-full rounded-lg border border-white/[0.08] bg-[#0B0B0D] py-1.5 pl-9 pr-3 text-xs text-[#F4F4F5] placeholder:text-[#71717A] focus:border-indigo-500/50 focus:outline-none"
+            placeholder="Filter by Alert ID, title, source IP, or protocol (j/k + Enter)..."
+            className="h-7 w-full rounded-[2px] border border-zinc-800 bg-[#09090b] pl-8 pr-3 font-mono text-xs text-zinc-100 placeholder:text-zinc-600 focus:border-indigo-500/60 focus:outline-none"
           />
         </div>
 
-        <div className="flex flex-wrap items-center gap-1.5">
+        <div className="flex flex-wrap items-center gap-1">
           {(["all", "critical", "high", "medium"] as SeverityFilter[]).map((sev) => (
             <button
               key={sev}
               type="button"
               onClick={() => setSeverityFilter(sev)}
               className={cn(
-                "rounded-lg border px-2.5 py-1 text-xs font-medium capitalize transition-colors duration-150",
+                "h-7 rounded-[2px] border px-2.5 font-mono text-[11px] uppercase transition-colors duration-150",
                 severityFilter === sev
-                  ? "border-indigo-500/40 bg-indigo-500/15 text-indigo-200"
-                  : "border-white/[0.08] bg-[#0B0B0D] text-[#A1A1AA] hover:text-[#F4F4F5]"
+                  ? "border-indigo-500/50 bg-indigo-500/15 text-indigo-200"
+                  : "border-zinc-800 bg-[#09090b] text-zinc-400 hover:text-zinc-200"
               )}
             >
               {sev}
@@ -238,16 +233,16 @@ export function AlertQueueTab({
             type="button"
             onClick={() => setLiveOnly((v) => !v)}
             className={cn(
-              "ml-1 inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs font-medium transition-colors duration-150",
+              "ml-1 inline-flex h-7 items-center gap-1.5 rounded-[2px] border px-2.5 font-mono text-[11px] uppercase transition-colors duration-150",
               liveOnly
-                ? "border-rose-500/40 bg-rose-500/15 text-rose-200"
-                : "border-white/[0.08] bg-[#0B0B0D] text-[#A1A1AA] hover:text-[#F4F4F5]"
+                ? "border-rose-500/45 bg-rose-500/15 text-rose-200"
+                : "border-zinc-800 bg-[#09090b] text-zinc-400 hover:text-zinc-200"
             )}
           >
             <span
               className={cn(
                 "h-1.5 w-1.5 rounded-full",
-                liveOnly ? "animate-pulse bg-rose-400" : "bg-[#71717A]"
+                liveOnly ? "animate-pulse bg-rose-400" : "bg-zinc-600"
               )}
             />
             Live Only
@@ -256,154 +251,161 @@ export function AlertQueueTab({
       </div>
 
       {/* High-Density Triage Table */}
-      <div className="overflow-hidden rounded-xl border border-white/[0.08] bg-[#0F0F12]">
+      <div className="overflow-hidden rounded-[3px] border border-zinc-800 bg-[#0f1115]">
         {loading ? (
-          <div className="divide-y divide-white/[0.06] p-4">
-            {Array.from({ length: 6 }).map((_, idx) => (
-              <div key={idx} className="flex items-center justify-between py-3.5">
-                <div className="flex items-center gap-4">
-                  <div className="h-4 w-20 animate-pulse rounded bg-white/[0.06]" />
-                  <div className="h-4 w-64 animate-pulse rounded bg-white/[0.06]" />
+          <div className="divide-y divide-zinc-800/80 p-3">
+            {Array.from({ length: 8 }).map((_, idx) => (
+              <div key={idx} className="flex items-center justify-between py-2">
+                <div className="flex items-center gap-3">
+                  <div className="h-3.5 w-20 animate-pulse rounded-[2px] bg-zinc-800" />
+                  <div className="h-3.5 w-72 animate-pulse rounded-[2px] bg-zinc-800" />
                 </div>
-                <div className="h-6 w-24 animate-pulse rounded bg-white/[0.06]" />
+                <div className="h-5 w-20 animate-pulse rounded-[2px] bg-zinc-800" />
               </div>
             ))}
           </div>
         ) : filteredAlerts.length === 0 ? (
-          <div className="flex flex-col items-center justify-center gap-2 py-14 text-center">
-            <AlertTriangle className="h-6 w-6 text-[#71717A]" />
-            <p className="text-sm font-medium text-[#F4F4F5]">No matching alerts</p>
-            <p className="text-xs text-[#71717A]">
-              Adjust your search query or severity filters to view queued alerts.
+          <div className="flex flex-col items-center justify-center gap-1.5 py-10 text-center">
+            <AlertTriangle className="h-5 w-5 text-zinc-500" />
+            <p className="text-xs font-medium text-zinc-200">No matching alerts</p>
+            <p className="font-mono text-[11px] text-zinc-500">
+              Adjust your search query or severity filters.
             </p>
           </div>
         ) : (
           <div className="overflow-x-auto">
-            <table className="w-full text-left text-sm">
-              <thead className="border-b border-white/[0.08] bg-[#0B0B0D] text-[11px] font-medium uppercase tracking-wider text-[#71717A]">
+            <table className="w-full text-left text-xs">
+              <thead className="border-b border-zinc-800 bg-[#14171d] font-mono text-[10px] uppercase tracking-wider text-zinc-400">
                 <tr>
-                  <th className="py-3 pl-4 pr-3">Alert ID</th>
-                  <th className="px-3 py-3">Detection</th>
-                  <th className="px-3 py-3">Severity</th>
-                  <th className="px-3 py-3">SLA / Case</th>
-                  <th className="px-3 py-3">Source IP</th>
-                  <th className="px-3 py-3">Proto</th>
-                  <th className="py-3 pl-3 pr-4 text-right">Triage</th>
+                  <th className="py-2 pl-3 pr-2">Alert ID</th>
+                  <th className="px-2.5 py-2">Detection / MITRE</th>
+                  <th className="px-2.5 py-2">Severity</th>
+                  <th className="px-2.5 py-2">SLA / State</th>
+                  <th className="px-2.5 py-2">Source IP</th>
+                  <th className="px-2.5 py-2">Proto</th>
+                  <th className="py-2 pl-2 pr-3 text-right">Triage</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-white/[0.06]">
+              <tbody className="divide-y divide-zinc-800/70">
                 {filteredAlerts.map((alert, idx) => {
                   const isSelected = alert.alert_id === selectedAlertId;
                   const isFocused = idx === focusIdx;
-                  const sev = SEVERITY_BADGE[alert.severity];
+                  const sev = SEVERITY_STYLES[alert.severity];
                   const sip = String(
                     alert.raw_payload.sip || alert.raw_payload.src_ip || "—"
                   );
-                  const sla = getSlaStatus(
-                    alert.severity,
-                    alert.timestamp,
-                    alert.review_status
-                  );
+                  const isDynamicStream = Boolean(alert.is_live || alert.is_demo);
+                  const sla = isDynamicStream
+                    ? getSlaStatus(alert.severity, alert.timestamp, alert.review_status)
+                    : null;
+
                   return (
                     <tr
                       key={alert.alert_id}
                       onClick={() => onSelectAndInvestigate(alert)}
                       className={cn(
-                        "group cursor-pointer transition-colors duration-150",
+                        "group cursor-pointer border-l-2 transition-colors duration-100",
+                        sev.rowBorder,
                         isFocused
-                          ? "bg-indigo-500/[0.12]"
+                          ? "bg-[#1a1f29]"
                           : isSelected
-                            ? "bg-indigo-500/[0.07]"
-                            : "hover:bg-[#141418]"
+                            ? "bg-[#161a23]"
+                            : "hover:bg-[#14171d]"
                       )}
                     >
-                      <td className="relative py-3.5 pl-4 pr-3 font-mono text-xs tabular-nums text-[#F4F4F5]">
-                        <span
-                          className={cn(
-                            "absolute left-0 top-2 bottom-2 w-[2px] rounded-r",
-                            sev.leftBar
-                          )}
-                        />
-                        <div className="flex items-center gap-2">
+                      <td className="whitespace-nowrap py-1.5 pl-2.5 pr-2 font-mono text-[11px] tabular-nums text-zinc-200">
+                        <div className="flex items-center gap-1.5">
                           <span>{alert.alert_id}</span>
                           {alert.is_demo ? (
-                            <span className="inline-flex items-center rounded-full border border-indigo-500/40 bg-indigo-500/15 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-indigo-300">
+                            <span className="rounded-[2px] border border-indigo-500/40 bg-indigo-500/15 px-1.5 py-0.5 text-[9px] font-semibold uppercase text-indigo-300">
                               DEMO
                             </span>
                           ) : (
                             alert.is_live && (
-                              <span className="inline-flex items-center gap-1 rounded-full border border-rose-500/40 bg-rose-500/15 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-rose-300">
-                                <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-rose-400" />
+                              <span className="rounded-[2px] border border-rose-500/40 bg-rose-500/15 px-1.5 py-0.5 text-[9px] font-semibold uppercase text-rose-300">
                                 LIVE
                               </span>
                             )
                           )}
                         </div>
                       </td>
-                      <td className="max-w-md px-3 py-3.5 font-medium text-[#F4F4F5]">
-                        <span className="line-clamp-1">
-                          {alert.display_title || alert.title}
-                        </span>
-                        {alert.mitre_techniques && alert.mitre_techniques.length > 0 && (
-                          <div className="mt-1 flex flex-wrap gap-1">
-                            {alert.mitre_techniques.slice(0, 2).map((m) => (
-                              <span
-                                key={m.technique_id}
-                                className="rounded border border-white/[0.08] bg-[#0B0B0D] px-1.5 py-0.5 font-mono text-[10px] text-[#A1A1AA]"
-                              >
-                                {m.technique_id}
-                              </span>
-                            ))}
-                          </div>
-                        )}
+
+                      <td className="max-w-md px-2.5 py-1.5">
+                        <div className="flex items-center gap-2">
+                          <span className="truncate font-medium text-zinc-100">
+                            {alert.display_title || alert.title}
+                          </span>
+                          {alert.mitre_techniques && alert.mitre_techniques.length > 0 && (
+                            <div className="hidden shrink-0 items-center gap-1 xl:flex">
+                              {alert.mitre_techniques.slice(0, 2).map((m) => (
+                                <span
+                                  key={m.technique_id}
+                                  className="rounded-[2px] border border-zinc-800 bg-[#09090b] px-1.5 py-0.5 font-mono text-[9px] tabular-nums text-zinc-400"
+                                >
+                                  {m.technique_id}
+                                </span>
+                              ))}
+                            </div>
+                          )}
+                        </div>
                       </td>
-                      <td className="px-3 py-3.5">
+
+                      <td className="whitespace-nowrap px-2.5 py-1.5">
                         <span
                           className={cn(
-                            "inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[11px] font-medium uppercase",
-                            sev.pill
+                            "inline-block rounded-[2px] border px-1.5 py-0.5 font-mono text-[10px] font-medium uppercase",
+                            sev.badge
                           )}
                         >
-                          <span className={cn("h-1.5 w-1.5 rounded-full", sev.dot)} />
                           {alert.severity}
                         </span>
                       </td>
-                      <td className="px-3 py-3.5">
-                        <div className="flex flex-wrap items-center gap-1.5">
-                          <span
-                            className={cn(
-                              "rounded border px-1.5 py-0.5 font-mono text-[10px] tabular-nums",
-                              sla.tone === "breach" &&
-                                "border-rose-500/40 bg-rose-500/15 text-rose-300",
-                              sla.tone === "warn" &&
-                                "border-amber-500/40 bg-amber-500/15 text-amber-300",
-                              sla.tone === "closed" &&
-                                "border-emerald-500/30 bg-emerald-500/10 text-emerald-300",
-                              sla.tone === "ok" &&
-                                "border-white/[0.08] bg-[#0B0B0D] text-[#A1A1AA]"
-                            )}
-                          >
-                            {sla.label}
+
+                      <td className="whitespace-nowrap px-2.5 py-1.5">
+                        {isDynamicStream && sla ? (
+                          <div className="flex items-center gap-1.5 font-mono text-[10px] tabular-nums">
+                            <span
+                              className={cn(
+                                "rounded-[2px] border px-1.5 py-0.5",
+                                sla.tone === "breach" &&
+                                  "border-rose-500/40 bg-rose-500/15 text-rose-300",
+                                sla.tone === "warn" &&
+                                  "border-amber-500/40 bg-amber-500/15 text-amber-300",
+                                sla.tone === "closed" &&
+                                  "border-emerald-500/35 bg-emerald-500/10 text-emerald-300",
+                                sla.tone === "ok" &&
+                                  "border-zinc-700 bg-[#09090b] text-zinc-300"
+                              )}
+                            >
+                              {sla.label}
+                            </span>
+                            <span className="uppercase text-zinc-500">
+                              {(alert.review_status || "open").replace("_", " ")}
+                            </span>
+                          </div>
+                        ) : (
+                          <span className="rounded-[2px] border border-zinc-800 bg-[#09090b] px-1.5 py-0.5 font-mono text-[10px] uppercase text-zinc-500">
+                            SAMPLE
                           </span>
-                          <span className="font-mono text-[10px] uppercase text-[#71717A]">
-                            {(alert.review_status || "open").replace("_", " ")}
-                          </span>
-                        </div>
+                        )}
                       </td>
-                      <td className="px-3 py-3.5 font-mono text-xs tabular-nums text-[#A1A1AA]">
+
+                      <td className="whitespace-nowrap px-2.5 py-1.5 font-mono text-[11px] tabular-nums text-zinc-300">
                         {sip}
                       </td>
-                      <td className="px-3 py-3.5 font-mono text-xs text-[#71717A]">
+
+                      <td className="whitespace-nowrap px-2.5 py-1.5 font-mono text-[11px] text-zinc-500">
                         {alert.source}
                       </td>
-                      <td className="py-3.5 pl-3 pr-4 text-right">
+
+                      <td className="whitespace-nowrap py-1.5 pl-2 pr-3 text-right">
                         <button
                           type="button"
                           onClick={(e) => {
                             e.stopPropagation();
                             onSelectAndInvestigate(alert);
                           }}
-                          className="inline-flex items-center gap-1 rounded-lg border border-white/[0.1] bg-[#0B0B0D] px-2.5 py-1 text-xs font-medium text-[#F4F4F5] transition-colors duration-150 group-hover:border-indigo-500/40 group-hover:bg-indigo-500/15 group-hover:text-indigo-200"
+                          className="inline-flex h-6 items-center gap-1 whitespace-nowrap rounded-[2px] border border-zinc-700 bg-[#09090b] px-2 font-mono text-[11px] font-medium text-zinc-200 transition-colors duration-100 group-hover:border-indigo-500/50 group-hover:bg-indigo-500/15 group-hover:text-indigo-200"
                         >
                           Investigate
                           <ArrowRight className="h-3 w-3" />

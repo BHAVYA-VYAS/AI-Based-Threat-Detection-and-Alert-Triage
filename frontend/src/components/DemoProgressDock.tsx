@@ -38,7 +38,7 @@ export function DemoProgressDock({
   onOpenAlertById,
   onDemoCleared,
 }: DemoProgressDockProps) {
-  const [collapsed, setCollapsed] = useState(false);
+  const [expanded, setExpanded] = useState(false);
   const [dismissedRunId, setDismissedRunId] = useState<string | null>(null);
   const [stopping, setStopping] = useState(false);
 
@@ -94,46 +94,106 @@ export function DemoProgressDock({
   }
 
   return (
-    <div className="fixed bottom-4 right-4 z-40 w-[360px] max-w-[calc(100vw-2rem)] overflow-hidden rounded-xl border border-white/[0.14] bg-[#0F0F12] shadow-2xl">
-      <div className="flex items-center justify-between gap-2 border-b border-white/[0.08] bg-[#0B0B0D] px-3.5 py-2.5">
-        <div className="flex min-w-0 items-center gap-2">
+    <div className="border-b border-zinc-800 bg-[#0f1115] px-4 py-2">
+      <div className="mx-auto flex max-w-[1440px] flex-wrap items-center justify-between gap-3">
+        {/* Left: Status + Scenario + Mode */}
+        <div className="flex min-w-0 items-center gap-2.5 text-xs">
           {isRunning ? (
             <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin text-indigo-400" />
           ) : (
             <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-emerald-400" />
           )}
-          <span className="truncate text-xs font-semibold text-[#F4F4F5]">
-            Demo: {status.scenario_id?.replace(/_/g, " ")}
+          <span className="truncate font-mono font-semibold uppercase tracking-tight text-zinc-100">
+            DEMO: {status.scenario_id?.replace(/_/g, " ")}
           </span>
           <span
             className={cn(
-              "rounded border px-1.5 py-0.5 font-mono text-[9px] uppercase",
+              "rounded-[2px] border px-1.5 py-0.5 font-mono text-[10px] uppercase",
               status.notify_discord
-                ? "border-rose-500/35 bg-rose-500/15 text-rose-300"
-                : "border-white/[0.1] bg-[#0F0F12] text-[#A1A1AA]"
+                ? "border-rose-500/40 bg-rose-500/10 text-rose-300"
+                : "border-zinc-700 bg-[#14171d] text-zinc-400"
             )}
           >
-            {status.notify_discord ? "Live Discord" : "Dry Run"}
+            {status.notify_discord ? "LIVE DISCORD" : "DRY RUN"}
+          </span>
+          <span className="font-mono text-[11px] tabular-nums text-zinc-400">
+            Step {status.current_step}/{status.total_steps} ({pct}%)
           </span>
         </div>
 
-        <div className="flex items-center gap-1">
+        {/* Center: Thin inline progress bar */}
+        <div className="hidden h-1 w-48 overflow-hidden rounded-[2px] bg-zinc-800 xl:block">
+          <div
+            className="h-full bg-indigo-500 transition-all duration-300"
+            style={{ width: `${pct}%` }}
+          />
+        </div>
+
+        {/* Right: Actions + Collapse/Expand */}
+        <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
+          {isRunning ? (
+            <button
+              type="button"
+              disabled={stopping}
+              onClick={() => void handleStop()}
+              className="inline-flex h-6 items-center gap-1 rounded-[2px] border border-rose-500/40 bg-rose-500/15 px-2 font-mono font-medium text-rose-200 hover:bg-rose-500/25"
+            >
+              <Square className="h-2.5 w-2.5 fill-current" />
+              {stopping ? "Stopping" : "Stop"}
+            </button>
+          ) : (
+            <>
+              {status.primary_incident_id && (
+                <button
+                  type="button"
+                  onClick={onViewIncident}
+                  className="h-6 rounded-[2px] border border-indigo-500/40 bg-indigo-500/15 px-2 font-mono font-medium text-indigo-200 hover:bg-indigo-500/25"
+                >
+                  View {status.primary_incident_id}
+                </button>
+              )}
+              {lastCompletedAlertId && (
+                <button
+                  type="button"
+                  onClick={() => onOpenAlertById(lastCompletedAlertId)}
+                  className="h-6 rounded-[2px] border border-zinc-700 bg-[#14171d] px-2 font-mono text-zinc-200 hover:border-zinc-500"
+                >
+                  Open {lastCompletedAlertId}
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => void handleClear()}
+                className="inline-flex h-6 items-center gap-1 rounded-[2px] border border-zinc-700 bg-[#14171d] px-2 font-mono text-zinc-300 hover:border-rose-500/40 hover:text-rose-300"
+              >
+                <Trash2 className="h-3 w-3" />
+                Clear Demo Data
+              </button>
+            </>
+          )}
+
           <button
             type="button"
-            onClick={() => setCollapsed((v) => !v)}
-            className="rounded p-1 text-[#71717A] hover:text-[#F4F4F5]"
+            onClick={() => setExpanded((v) => !v)}
+            className="inline-flex h-6 items-center gap-1 rounded-[2px] border border-zinc-800 bg-[#09090b] px-2 font-mono text-[10px] text-zinc-400 hover:text-zinc-200"
           >
-            {collapsed ? (
-              <ChevronUp className="h-3.5 w-3.5" />
+            {expanded ? (
+              <>
+                Steps <ChevronUp className="h-3 w-3" />
+              </>
             ) : (
-              <ChevronDown className="h-3.5 w-3.5" />
+              <>
+                Steps <ChevronDown className="h-3 w-3" />
+              </>
             )}
           </button>
+
           {!isRunning && (
             <button
               type="button"
               onClick={() => setDismissedRunId(status.run_id)}
-              className="rounded p-1 text-[#71717A] hover:text-[#F4F4F5]"
+              className="inline-flex h-6 w-6 items-center justify-center rounded-[2px] text-zinc-500 hover:bg-zinc-800 hover:text-zinc-200"
+              title="Dismiss"
             >
               <X className="h-3.5 w-3.5" />
             </button>
@@ -141,99 +201,38 @@ export function DemoProgressDock({
         </div>
       </div>
 
-      {/* Progress Bar */}
-      <div className="px-3.5 pt-2.5">
-        <div className="flex justify-between font-mono text-[10px] text-[#A1A1AA]">
-          <span>
-            Step {status.current_step} / {status.total_steps}
-          </span>
-          <span>{pct}%</span>
-        </div>
-        <div className="mt-1 h-1.5 w-full overflow-hidden rounded-full bg-white/[0.06]">
-          <div
-            className="h-full rounded-full bg-indigo-500 transition-all duration-300"
-            style={{ width: `${pct}%` }}
-          />
-        </div>
-      </div>
-
-      {!collapsed && (
-        <div className="space-y-2.5 p-3.5">
-          <div className="max-h-44 space-y-1.5 overflow-y-auto pr-1 text-[11px]">
-            {status.steps.map((st) => (
-              <div
-                key={st.index}
-                className="flex items-center justify-between gap-2 rounded-lg border border-white/[0.06] bg-[#0B0B0D] px-2.5 py-1.5"
-              >
-                <div className="flex min-w-0 items-center gap-1.5">
-                  {st.status === "running" ? (
-                    <Loader2 className="h-3 w-3 shrink-0 animate-spin text-indigo-400" />
-                  ) : st.status === "completed" ? (
-                    <CheckCircle2 className="h-3 w-3 shrink-0 text-emerald-400" />
-                  ) : st.status === "error" ? (
-                    <AlertCircle className="h-3 w-3 shrink-0 text-rose-400" />
-                  ) : (
-                    <span className="h-2 w-2 shrink-0 rounded-full bg-white/20" />
-                  )}
-                  <span className="truncate text-[#F4F4F5]">{st.label}</span>
-                </div>
-                <div className="flex shrink-0 items-center gap-1.5 font-mono text-[10px]">
-                  {st.verdict && (
-                    <span className="rounded bg-white/[0.06] px-1.5 py-0.5 uppercase text-[#A1A1AA]">
-                      {st.verdict.replace(/_/g, " ")}
-                    </span>
-                  )}
-                  {st.latency_ms !== null && (
-                    <span className="text-[#71717A]">{st.latency_ms.toFixed(0)}ms</span>
-                  )}
-                </div>
-              </div>
-            ))}
-          </div>
-
-          {isRunning ? (
-            <button
-              type="button"
-              disabled={stopping}
-              onClick={() => void handleStop()}
-              className="flex w-full items-center justify-center gap-1.5 rounded-lg border border-rose-500/40 bg-rose-500/15 py-1.5 text-xs font-medium text-rose-200 hover:bg-rose-500/25"
+      {/* Collapsible compact step checklist drawer */}
+      {expanded && (
+        <div className="mx-auto mt-2 grid max-w-[1440px] gap-1.5 border-t border-zinc-800/80 pt-2 sm:grid-cols-2 lg:grid-cols-4">
+          {status.steps.map((st) => (
+            <div
+              key={st.index}
+              className="flex items-center justify-between gap-2 rounded-[2px] border border-zinc-800 bg-[#09090b] px-2.5 py-1 text-[11px]"
             >
-              <Square className="h-3 w-3 fill-current" />
-              {stopping ? "Stopping..." : "Stop Demo"}
-            </button>
-          ) : (
-            <div className="flex flex-wrap items-center gap-1.5 pt-1 text-[11px]">
-              {status.primary_incident_id && (
-                <button
-                  type="button"
-                  onClick={onViewIncident}
-                  className="rounded-lg bg-[#F4F4F5] px-2.5 py-1 font-semibold text-[#09090B] hover:bg-white"
-                >
-                  View Incident ({status.primary_incident_id})
-                </button>
-              )}
-              {lastCompletedAlertId && (
-                <button
-                  type="button"
-                  onClick={() => onOpenAlertById(lastCompletedAlertId)}
-                  className="rounded-lg border border-white/[0.1] bg-[#0B0B0D] px-2.5 py-1 text-[#F4F4F5] hover:border-indigo-500/40"
-                >
-                  Open Last Alert
-                </button>
-              )}
-              <button
-                type="button"
-                onClick={() => void handleClear()}
-                className="ml-auto inline-flex items-center gap-1 rounded-lg border border-white/[0.08] bg-[#0B0B0D] px-2 py-1 text-[#A1A1AA] hover:text-rose-300"
-                title="Clear Demo Data"
-              >
-                <Trash2 className="h-3 w-3" />
-              </button>
+              <div className="flex min-w-0 items-center gap-1.5">
+                {st.status === "running" ? (
+                  <Loader2 className="h-3 w-3 shrink-0 animate-spin text-indigo-400" />
+                ) : st.status === "completed" ? (
+                  <CheckCircle2 className="h-3 w-3 shrink-0 text-emerald-400" />
+                ) : st.status === "error" ? (
+                  <AlertCircle className="h-3 w-3 shrink-0 text-rose-400" />
+                ) : (
+                  <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-zinc-600" />
+                )}
+                <span className="truncate text-zinc-200">{st.label}</span>
+              </div>
+              <div className="flex shrink-0 items-center gap-1 font-mono text-[10px] tabular-nums">
+                {st.verdict && (
+                  <span className="text-zinc-400">{st.verdict.replace(/_/g, " ")}</span>
+                )}
+                {st.latency_ms !== null && (
+                  <span className="text-zinc-500">{st.latency_ms.toFixed(0)}ms</span>
+                )}
+              </div>
             </div>
-          )}
+          ))}
         </div>
       )}
     </div>
   );
 }
-

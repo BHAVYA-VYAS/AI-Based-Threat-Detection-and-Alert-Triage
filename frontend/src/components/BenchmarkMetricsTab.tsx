@@ -68,13 +68,13 @@ export function BenchmarkMetricsTab({ metrics, loading }: BenchmarkMetricsTabPro
             {Array.from({ length: 4 }).map((_, i) => (
               <div
                 key={i}
-                className="h-24 animate-pulse rounded-xl border border-white/[0.08] bg-[#0F0F12]"
+                className="h-24 animate-pulse rounded-[3px] border border-zinc-800 bg-[#0f1115]"
               />
             ))}
           </div>
         ) : (
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-            <div className="rounded-xl border border-white/[0.08] bg-[#0F0F12] p-4">
+            <div className="rounded-[3px] border border-zinc-800 bg-[#0f1115] p-4">
               <div className="text-[11px] font-medium uppercase tracking-wider text-[#71717A]">
                 Test Precision
               </div>
@@ -86,7 +86,7 @@ export function BenchmarkMetricsTab({ metrics, loading }: BenchmarkMetricsTabPro
               </div>
             </div>
 
-            <div className="rounded-xl border border-white/[0.08] bg-[#0F0F12] p-4">
+            <div className="rounded-[3px] border border-zinc-800 bg-[#0f1115] p-4">
               <div className="text-[11px] font-medium uppercase tracking-wider text-[#71717A]">
                 Test Recall
               </div>
@@ -98,7 +98,7 @@ export function BenchmarkMetricsTab({ metrics, loading }: BenchmarkMetricsTabPro
               </div>
             </div>
 
-            <div className="rounded-xl border border-white/[0.08] bg-[#0F0F12] p-4">
+            <div className="rounded-[3px] border border-zinc-800 bg-[#0f1115] p-4">
               <div className="text-[11px] font-medium uppercase tracking-wider text-[#71717A]">
                 Test F1 Score
               </div>
@@ -112,7 +112,7 @@ export function BenchmarkMetricsTab({ metrics, loading }: BenchmarkMetricsTabPro
               </div>
             </div>
 
-            <div className="rounded-xl border border-white/[0.08] bg-[#0F0F12] p-4">
+            <div className="rounded-[3px] border border-zinc-800 bg-[#0f1115] p-4">
               <div className="text-[11px] font-medium uppercase tracking-wider text-[#71717A]">
                 ROC-AUC / FPR
               </div>
@@ -130,30 +130,30 @@ export function BenchmarkMetricsTab({ metrics, loading }: BenchmarkMetricsTabPro
 
         {tm && metrics?.split && metrics?.class_distribution ? (
           <div className="grid gap-4 md:grid-cols-2">
-            <div className="rounded-xl border border-white/[0.08] bg-[#0F0F12] p-5">
+            <div className="rounded-[3px] border border-zinc-800 bg-[#0f1115] p-5">
               <h3 className="text-xs font-semibold uppercase tracking-wider text-[#A1A1AA]">
                 Test Confusion Matrix (n={metrics.split.test})
               </h3>
               <div className="mt-3.5 grid grid-cols-2 gap-2.5 text-center font-mono text-xs">
-                <div className="rounded-lg border border-emerald-500/20 bg-[#0B0B0D] p-3.5">
+                <div className="rounded-[2px] border border-emerald-500/20 bg-[#09090b] p-3.5">
                   <div className="text-[11px] text-[#71717A]">True Negative (TN)</div>
                   <div className="mt-1 text-xl font-semibold tabular-nums text-emerald-300">
                     {tm.confusion_matrix.tn}
                   </div>
                 </div>
-                <div className="rounded-lg border border-amber-500/20 bg-[#0B0B0D] p-3.5">
+                <div className="rounded-[2px] border border-amber-500/20 bg-[#09090b] p-3.5">
                   <div className="text-[11px] text-[#71717A]">False Positive (FP)</div>
                   <div className="mt-1 text-xl font-semibold tabular-nums text-amber-300">
                     {tm.confusion_matrix.fp}
                   </div>
                 </div>
-                <div className="rounded-lg border border-rose-500/20 bg-[#0B0B0D] p-3.5">
+                <div className="rounded-[2px] border border-rose-500/20 bg-[#09090b] p-3.5">
                   <div className="text-[11px] text-[#71717A]">False Negative (FN)</div>
                   <div className="mt-1 text-xl font-semibold tabular-nums text-rose-300">
                     {tm.confusion_matrix.fn}
                   </div>
                 </div>
-                <div className="rounded-lg border border-indigo-500/20 bg-[#0B0B0D] p-3.5">
+                <div className="rounded-[2px] border border-indigo-500/20 bg-[#09090b] p-3.5">
                   <div className="text-[11px] text-[#71717A]">True Positive (TP)</div>
                   <div className="mt-1 text-xl font-semibold tabular-nums text-indigo-300">
                     {tm.confusion_matrix.tp}
@@ -162,11 +162,11 @@ export function BenchmarkMetricsTab({ metrics, loading }: BenchmarkMetricsTabPro
               </div>
             </div>
 
-            <div className="rounded-xl border border-white/[0.08] bg-[#0F0F12] p-5">
+            <div className="rounded-[3px] border border-zinc-800 bg-[#0f1115] p-5">
               <h3 className="text-xs font-semibold uppercase tracking-wider text-[#A1A1AA]">
                 Dataset &amp; Split Summary
               </h3>
-              <dl className="mt-3.5 divide-y divide-white/[0.06] text-xs">
+              <dl className="mt-3.5 divide-y divide-zinc-800/80 text-xs">
                 <div className="flex justify-between py-2">
                   <dt className="text-[#A1A1AA]">Total Records</dt>
                   <dd className="font-mono tabular-nums text-[#F4F4F5]">
@@ -196,7 +196,7 @@ export function BenchmarkMetricsTab({ metrics, loading }: BenchmarkMetricsTabPro
           </div>
         ) : (
           !loading && (
-            <div className="rounded-xl border border-white/[0.08] bg-[#0F0F12] p-5 text-xs text-[#A1A1AA]">
+            <div className="rounded-[3px] border border-zinc-800 bg-[#0f1115] p-5 text-xs text-[#A1A1AA]">
               {metrics?.detail ||
                 "Run scripts/train_xgboost.py and start the backend to view Stage 1 test metrics."}
             </div>
@@ -217,26 +217,26 @@ export function BenchmarkMetricsTab({ metrics, loading }: BenchmarkMetricsTabPro
             </p>
           </div>
           {b3 && (
-            <span className="rounded-md border border-white/[0.08] bg-[#0F0F12] px-2.5 py-1 font-mono text-[11px] text-[#A1A1AA]">
+            <span className="rounded-[2px] border border-zinc-800 bg-[#0f1115] px-2.5 py-1 font-mono text-[11px] text-[#A1A1AA]">
               n={b3.sample_size} • {b3.model_used}
             </span>
           )}
         </div>
 
         {!b3 ? (
-          <div className="rounded-xl border border-white/[0.08] bg-[#0F0F12] p-5 text-xs text-[#A1A1AA]">
+          <div className="rounded-[3px] border border-zinc-800 bg-[#0f1115] p-5 text-xs text-[#A1A1AA]">
             <div className="flex items-center gap-2 font-medium text-[#F4F4F5]">
               <Terminal className="h-4 w-4 text-indigo-400" />
               <span>No 3-stage benchmark results generated yet</span>
             </div>
-            <pre className="mt-3 overflow-x-auto rounded-lg border border-white/[0.08] bg-[#0B0B0D] p-3 font-mono text-xs text-indigo-300">
+            <pre className="mt-3 overflow-x-auto rounded-[2px] border border-zinc-800 bg-[#09090b] p-3 font-mono text-xs text-indigo-300">
               python scripts/benchmark_pipeline.py --limit 30
             </pre>
           </div>
         ) : (
           <div className="space-y-4">
             <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
-              <div className="rounded-xl border border-white/[0.08] bg-[#0F0F12] p-4">
+              <div className="rounded-[3px] border border-zinc-800 bg-[#0f1115] p-4">
                 <div className="flex items-center justify-between text-[11px] uppercase tracking-wider text-[#71717A]">
                   <span>Selective F1</span>
                   <BarChart3 className="h-3.5 w-3.5 text-indigo-400" />
@@ -249,7 +249,7 @@ export function BenchmarkMetricsTab({ metrics, loading }: BenchmarkMetricsTabPro
                 </div>
               </div>
 
-              <div className="rounded-xl border border-white/[0.08] bg-[#0F0F12] p-4">
+              <div className="rounded-[3px] border border-zinc-800 bg-[#0f1115] p-4">
                 <div className="flex items-center justify-between text-[11px] uppercase tracking-wider text-[#71717A]">
                   <span>Citation Verif</span>
                   <CheckCircle2 className="h-3.5 w-3.5 text-emerald-400" />
@@ -260,7 +260,7 @@ export function BenchmarkMetricsTab({ metrics, loading }: BenchmarkMetricsTabPro
                 <div className="mt-1 text-[11px] text-[#A1A1AA]">Grounded in payload</div>
               </div>
 
-              <div className="rounded-xl border border-white/[0.08] bg-[#0F0F12] p-4">
+              <div className="rounded-[3px] border border-zinc-800 bg-[#0f1115] p-4">
                 <div className="flex items-center justify-between text-[11px] uppercase tracking-wider text-[#71717A]">
                   <span>Hallucination</span>
                   <ShieldAlert className="h-3.5 w-3.5 text-rose-400" />
@@ -271,7 +271,7 @@ export function BenchmarkMetricsTab({ metrics, loading }: BenchmarkMetricsTabPro
                 <div className="mt-1 text-[11px] text-[#A1A1AA]">Caught by Stage 3</div>
               </div>
 
-              <div className="rounded-xl border border-white/[0.08] bg-[#0F0F12] p-4">
+              <div className="rounded-[3px] border border-zinc-800 bg-[#0f1115] p-4">
                 <div className="text-[11px] uppercase tracking-wider text-[#71717A]">
                   Abstention Rate
                 </div>
@@ -281,7 +281,7 @@ export function BenchmarkMetricsTab({ metrics, loading }: BenchmarkMetricsTabPro
                 <div className="mt-1 text-[11px] text-[#A1A1AA]">Human escalation</div>
               </div>
 
-              <div className="rounded-xl border border-white/[0.08] bg-[#0F0F12] p-4">
+              <div className="rounded-[3px] border border-zinc-800 bg-[#0f1115] p-4">
                 <div className="flex items-center justify-between text-[11px] uppercase tracking-wider text-[#71717A]">
                   <span>Avg Latency</span>
                   <Clock className="h-3.5 w-3.5 text-[#71717A]" />
@@ -294,7 +294,7 @@ export function BenchmarkMetricsTab({ metrics, loading }: BenchmarkMetricsTabPro
             </div>
 
             <div className="grid gap-4 lg:grid-cols-12">
-              <div className="rounded-xl border border-white/[0.08] bg-[#0F0F12] p-5 lg:col-span-7">
+              <div className="rounded-[3px] border border-zinc-800 bg-[#0f1115] p-5 lg:col-span-7">
                 <h3 className="text-xs font-semibold uppercase tracking-wider text-[#A1A1AA]">
                   Stage 1 Only vs. Full 3-Stage (%)
                 </h3>
@@ -347,11 +347,11 @@ export function BenchmarkMetricsTab({ metrics, loading }: BenchmarkMetricsTabPro
                 </div>
               </div>
 
-              <div className="rounded-xl border border-white/[0.08] bg-[#0F0F12] p-5 lg:col-span-5">
+              <div className="rounded-[3px] border border-zinc-800 bg-[#0f1115] p-5 lg:col-span-5">
                 <h3 className="text-xs font-semibold uppercase tracking-wider text-[#A1A1AA]">
                   Abstention Breakdown
                 </h3>
-                <dl className="mt-4 divide-y divide-white/[0.06] text-xs">
+                <dl className="mt-4 divide-y divide-zinc-800/80 text-xs">
                   <div className="flex items-center justify-between py-3">
                     <dt className="text-[#A1A1AA]">Hallucination Detected</dt>
                     <dd className="rounded border border-rose-500/30 bg-rose-500/10 px-2 py-0.5 font-mono tabular-nums text-rose-300">

@@ -249,10 +249,32 @@ def health_check() -> dict[str, Any]:
 
 
 @app.get("/api/alerts", response_model=list[AlertInput])
-def get_alerts(limit: int = Query(default=20, ge=1, le=200)) -> list[AlertInput]:
-    """Return persisted live ingested alerts (newest first) followed by SecAlertBench alerts."""
+def get_alerts(
+    limit: int = Query(default=20, ge=1, le=200),
+    sample_limit: int | None = Query(default=None, ge=1, le=200),
+) -> list[AlertInput]:
+    """Return persisted live/demo alerts (newest first) followed by SecAlertBench alerts.
+
+    When `sample_limit` is provided, returns all persisted live/demo alerts (up to 200)
+    plus `sample_limit` benchmark sample alerts so the queue total reflects `samples + live`.
+    """
+    if sample_limit is not None:
+        live_rows = list_live_alerts(limit=200)
+        combined: list[AlertInput] = [_live_row_to_alert_input(row) for row in live_rows]
+        reviews_map = get_alert_reviews_map()
+        records = _load_secalertbench_records()
+        if not records:
+            combined.extend(FALLBACK_MOCK_ALERTS[:sample_limit])
+            return combined
+        for idx, rec in enumerate(records[:sample_limit]):
+            alert_id = f"SAB-{idx + 1:04d}"
+            combined.append(
+                _record_to_alert_input(idx, rec, review_meta=reviews_map.get(alert_id))
+            )
+        return combined
+
     live_rows = list_live_alerts(limit=limit)
-    combined: list[AlertInput] = [_live_row_to_alert_input(row) for row in live_rows]
+    combined = [_live_row_to_alert_input(row) for row in live_rows]
     remaining = limit - len(combined)
     if remaining <= 0:
         return combined

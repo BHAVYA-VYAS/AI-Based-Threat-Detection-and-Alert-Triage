@@ -130,7 +130,7 @@ export function PlaybooksTab({
   return (
     <section className="grid gap-5 lg:grid-cols-12">
       {/* Torq-Inspired Horizontal Playbook Canvas */}
-      <div className="space-y-5 rounded-xl border border-white/[0.08] bg-[#0F0F12] p-5 lg:col-span-8">
+      <div className="space-y-5 rounded-[3px] border border-zinc-800 bg-[#0f1115] p-5 lg:col-span-8">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
             <h2 className="text-base font-semibold text-[#F4F4F5]">
@@ -153,7 +153,7 @@ export function PlaybooksTab({
         </div>
 
         {/* Main Horizontal Flow */}
-        <div className="overflow-x-auto rounded-xl border border-white/[0.06] bg-[#0B0B0D] p-5">
+        <div className="overflow-x-auto rounded-[3px] border border-zinc-800/80 bg-[#09090b] p-5">
           <div className="flex min-w-[720px] items-center gap-2">
             {PIPELINE_NODES.map((node, idx) => {
               const Icon = node.icon;
@@ -164,10 +164,10 @@ export function PlaybooksTab({
                     type="button"
                     onClick={() => setSelectedNode(node.id)}
                     className={cn(
-                      "w-36 rounded-xl border bg-[#0F0F12] p-3 text-left transition-all duration-150 hover:bg-[#141418]",
+                      "w-36 rounded-[3px] border bg-[#0f1115] p-3 text-left transition-all duration-150 hover:bg-[#14171d]",
                       isSelected
                         ? "border-indigo-400 ring-1 ring-indigo-500/40"
-                        : "border-white/[0.08]"
+                        : "border-zinc-800"
                     )}
                   >
                     <div className="flex items-center justify-between">
@@ -200,7 +200,7 @@ export function PlaybooksTab({
           </div>
 
           {/* Conditional Branch Strip */}
-          <div className="mt-6 border-t border-dashed border-white/[0.08] pt-5">
+          <div className="mt-6 border-t border-dashed border-zinc-800 pt-5">
             <div className="mb-3 flex flex-wrap items-center gap-2 font-mono text-[10px] uppercase text-[#71717A]">
               <span>Conditional Gate Branches:</span>
               <span className="rounded border border-rose-500/30 bg-rose-500/10 px-2 py-0.5 text-rose-300">
@@ -224,10 +224,10 @@ export function PlaybooksTab({
                     type="button"
                     onClick={() => setSelectedNode(node.id)}
                     className={cn(
-                      "rounded-xl border bg-[#0F0F12] p-3.5 text-left transition-all duration-150 hover:bg-[#141418]",
+                      "rounded-[3px] border bg-[#0f1115] p-3.5 text-left transition-all duration-150 hover:bg-[#14171d]",
                       isSelected
                         ? "border-indigo-400 ring-1 ring-indigo-500/40"
-                        : "border-white/[0.08]"
+                        : "border-zinc-800"
                     )}
                   >
                     <div className="flex items-center justify-between">
@@ -249,8 +249,8 @@ export function PlaybooksTab({
       </div>
 
       {/* Right-hand Node Inspector & Policy Drawer */}
-      <div className="space-y-4 rounded-xl border border-white/[0.08] bg-[#0F0F12] p-5 lg:col-span-4">
-        <div className="flex items-center gap-2 border-b border-white/[0.08] pb-3">
+      <div className="space-y-4 rounded-[3px] border border-zinc-800 bg-[#0f1115] p-5 lg:col-span-4">
+        <div className="flex items-center gap-2 border-b border-zinc-800 pb-3">
           <Sliders className="h-4 w-4 text-indigo-300" />
           <div>
             <div className="text-xs font-semibold text-[#F4F4F5]">
@@ -263,13 +263,13 @@ export function PlaybooksTab({
         </div>
 
         <div className="grid grid-cols-2 gap-2.5 text-xs">
-          <div className="rounded-lg border border-white/[0.06] bg-[#0B0B0D] p-3">
+          <div className="rounded-[2px] border border-zinc-800/80 bg-[#09090b] p-3">
             <div className="text-[#71717A]">Live Alerts</div>
             <div className="mt-1 font-mono text-lg font-semibold tabular-nums text-[#F4F4F5]">
               {opsKpis?.total_live_alerts ?? 0}
             </div>
           </div>
-          <div className="rounded-lg border border-white/[0.06] bg-[#0B0B0D] p-3">
+          <div className="rounded-[2px] border border-zinc-800/80 bg-[#09090b] p-3">
             <div className="text-[#71717A]">Auto-Triaged</div>
             <div className="mt-1 font-mono text-lg font-semibold tabular-nums text-emerald-300">
               {opsKpis?.auto_triaged_pct !== null &&
@@ -292,7 +292,7 @@ export function PlaybooksTab({
                   auto_notify_threshold: e.target.value as SocPolicies["auto_notify_threshold"],
                 })
               }
-              className="mt-1.5 w-full rounded-lg border border-white/[0.1] bg-[#0B0B0D] px-3 py-1.5 text-xs text-[#F4F4F5]"
+              className="mt-1.5 w-full rounded-[2px] border border-zinc-700 bg-[#09090b] px-3 py-1.5 text-xs text-[#F4F4F5]"
             >
               <option value="true_positive_only">Verified True Positive Only</option>
               <option value="true_positive_and_escalation">
@@ -301,7 +301,7 @@ export function PlaybooksTab({
             </select>
           </div>
 
-          <div className="flex items-center justify-between rounded-lg border border-white/[0.06] bg-[#0B0B0D] p-3">
+          <div className="flex items-center justify-between rounded-[2px] border border-zinc-800/80 bg-[#09090b] p-3">
             <span className="text-[#F4F4F5]">Human Approval Before Block IP</span>
             <button
               type="button"
@@ -315,7 +315,7 @@ export function PlaybooksTab({
                 "rounded-full border px-2.5 py-0.5 font-mono text-[10px] uppercase",
                 policies.require_approval_block_ip === "true"
                   ? "border-amber-500/40 bg-amber-500/15 text-amber-300"
-                  : "border-white/[0.1] bg-[#0F0F12] text-[#A1A1AA]"
+                  : "border-zinc-700 bg-[#0f1115] text-[#A1A1AA]"
               )}
             >
               {policies.require_approval_block_ip === "true" ? "ON" : "OFF"}
@@ -331,10 +331,10 @@ export function PlaybooksTab({
                   type="button"
                   onClick={() => void handlePolicyUpdate({ soar_mode: mode })}
                   className={cn(
-                    "rounded-lg border px-3 py-1.5 font-mono text-xs uppercase",
+                    "rounded-[2px] border px-3 py-1.5 font-mono text-xs uppercase",
                     policies.soar_mode === mode
                       ? "border-indigo-500/45 bg-indigo-500/15 text-indigo-200"
-                      : "border-white/[0.08] bg-[#0B0B0D] text-[#71717A]"
+                      : "border-zinc-800 bg-[#09090b] text-[#71717A]"
                   )}
                 >
                   {mode.replace("_", " ")}

@@ -79,7 +79,7 @@ export function PolicyMemoryTab({
   return (
     <section className="grid gap-5 lg:grid-cols-12">
       {/* Left: Teach the AI (Context Rules) */}
-      <div className="space-y-4 rounded-xl border border-white/[0.08] bg-[#0F0F12] p-5 lg:col-span-7">
+      <div className="space-y-4 rounded-[3px] border border-zinc-800 bg-[#0f1115] p-5 lg:col-span-7">
         <div className="flex items-center justify-between gap-2">
           <div>
             <h2 className="flex items-center gap-2 text-base font-semibold text-[#F4F4F5]">
@@ -90,7 +90,7 @@ export function PolicyMemoryTab({
               Enabled rules are injected directly into Stage 2 Gemini Analyst prompts.
             </p>
           </div>
-          <span className="rounded border border-white/[0.08] bg-[#0B0B0D] px-2.5 py-1 font-mono text-xs text-[#A1A1AA]">
+          <span className="rounded border border-zinc-800 bg-[#09090b] px-2.5 py-1 font-mono text-xs text-[#A1A1AA]">
             {rules.filter((r) => r.enabled).length} active
           </span>
         </div>
@@ -101,12 +101,12 @@ export function PolicyMemoryTab({
             value={newRule}
             onChange={(e) => setNewRule(e.target.value)}
             placeholder='e.g., "Ignore internal scanner IP 10.0.0.5" or "Treat /health 404 probes as benign"'
-            className="flex-1 rounded-lg border border-white/[0.08] bg-[#0B0B0D] px-3 py-2 text-xs text-[#F4F4F5] placeholder:text-[#71717A] focus:border-indigo-500/50 focus:outline-none"
+            className="flex-1 rounded-[2px] border border-zinc-800 bg-[#09090b] px-3 py-2 text-xs text-[#F4F4F5] placeholder:text-[#71717A] focus:border-indigo-500/50 focus:outline-none"
           />
           <button
             type="submit"
             disabled={busy || newRule.trim().length < 3}
-            className="inline-flex items-center gap-1.5 rounded-lg bg-[#F4F4F5] px-3.5 py-2 text-xs font-semibold text-[#09090B] hover:bg-white disabled:opacity-50"
+            className="inline-flex items-center gap-1.5 rounded-[2px] bg-[#F4F4F5] px-3.5 py-2 text-xs font-semibold text-[#09090B] hover:bg-white disabled:opacity-50"
           >
             <Plus className="h-3.5 w-3.5" />
             Add Rule
@@ -114,11 +114,11 @@ export function PolicyMemoryTab({
         </form>
 
         {rules.length === 0 ? (
-          <div className="rounded-lg border border-dashed border-white/[0.1] bg-[#0B0B0D] p-6 text-center text-xs text-[#71717A]">
+          <div className="rounded-[2px] border border-dashed border-zinc-700 bg-[#09090b] p-6 text-center text-xs text-[#71717A]">
             No context rules added yet. Teach the AI your environment exceptions above.
           </div>
         ) : (
-          <div className="divide-y divide-white/[0.06] rounded-lg border border-white/[0.08] bg-[#0B0B0D]">
+          <div className="divide-y divide-zinc-800/80 rounded-[2px] border border-zinc-800 bg-[#09090b]">
             {rules.map((rule) => (
               <div
                 key={rule.id}
@@ -132,7 +132,7 @@ export function PolicyMemoryTab({
                       "rounded-full border px-2 py-0.5 font-mono text-[10px] uppercase transition-colors duration-150",
                       rule.enabled
                         ? "border-emerald-500/35 bg-emerald-500/15 text-emerald-300"
-                        : "border-white/[0.1] bg-[#0F0F12] text-[#71717A]"
+                        : "border-zinc-700 bg-[#0f1115] text-[#71717A]"
                     )}
                   >
                     {rule.enabled ? "Active" : "Paused"}
@@ -161,7 +161,7 @@ export function PolicyMemoryTab({
       </div>
 
       {/* Right: Autonomy Policy Controls */}
-      <div className="space-y-4 rounded-xl border border-white/[0.08] bg-[#0F0F12] p-5 lg:col-span-5">
+      <div className="space-y-4 rounded-[3px] border border-zinc-800 bg-[#0f1115] p-5 lg:col-span-5">
         <div>
           <h2 className="flex items-center gap-2 text-base font-semibold text-[#F4F4F5]">
             <ShieldCheck className="h-4 w-4 text-emerald-300" />
@@ -173,7 +173,7 @@ export function PolicyMemoryTab({
         </div>
 
         <div className="space-y-4 text-xs">
-          <div className="rounded-lg border border-white/[0.08] bg-[#0B0B0D] p-3.5">
+          <div className="rounded-[2px] border border-zinc-800 bg-[#09090b] p-3.5">
             <label className="block font-medium text-[#F4F4F5]">
               Auto-Notify Discord Threshold
             </label>
@@ -187,7 +187,7 @@ export function PolicyMemoryTab({
                   auto_notify_threshold: e.target.value as SocPolicies["auto_notify_threshold"],
                 })
               }
-              className="mt-2.5 w-full rounded-lg border border-white/[0.1] bg-[#0F0F12] px-3 py-1.5 text-xs text-[#F4F4F5]"
+              className="mt-2.5 w-full rounded-[2px] border border-zinc-700 bg-[#0f1115] px-3 py-1.5 text-xs text-[#F4F4F5]"
             >
               <option value="true_positive_only">Verified True Positive Only</option>
               <option value="true_positive_and_escalation">
@@ -196,7 +196,7 @@ export function PolicyMemoryTab({
             </select>
           </div>
 
-          <div className="rounded-lg border border-white/[0.08] bg-[#0B0B0D] p-3.5">
+          <div className="rounded-[2px] border border-zinc-800 bg-[#09090b] p-3.5">
             <div className="flex items-center justify-between gap-2">
               <div>
                 <div className="font-medium text-[#F4F4F5]">
@@ -218,7 +218,7 @@ export function PolicyMemoryTab({
                   "rounded-full border px-3 py-1 font-mono text-[11px] uppercase",
                   policies.require_approval_block_ip === "true"
                     ? "border-amber-500/40 bg-amber-500/15 text-amber-300"
-                    : "border-white/[0.1] bg-[#0F0F12] text-[#A1A1AA]"
+                    : "border-zinc-700 bg-[#0f1115] text-[#A1A1AA]"
                 )}
               >
                 {policies.require_approval_block_ip === "true" ? "ON" : "OFF"}
@@ -226,7 +226,7 @@ export function PolicyMemoryTab({
             </div>
           </div>
 
-          <div className="rounded-lg border border-white/[0.08] bg-[#0B0B0D] p-3.5">
+          <div className="rounded-[2px] border border-zinc-800 bg-[#09090b] p-3.5">
             <label className="block font-medium text-[#F4F4F5]">SOAR Execution Mode</label>
             <p className="mt-0.5 text-[11px] text-[#71717A]">
               Switch to Dry Run to log webhook actions locally without external POSTs.
@@ -238,10 +238,10 @@ export function PolicyMemoryTab({
                   type="button"
                   onClick={() => void handlePolicyUpdate({ soar_mode: mode })}
                   className={cn(
-                    "rounded-lg border px-3 py-1.5 font-mono text-xs uppercase transition-colors duration-150",
+                    "rounded-[2px] border px-3 py-1.5 font-mono text-xs uppercase transition-colors duration-150",
                     policies.soar_mode === mode
                       ? "border-indigo-500/45 bg-indigo-500/15 text-indigo-200"
-                      : "border-white/[0.08] bg-[#0F0F12] text-[#71717A] hover:text-[#F4F4F5]"
+                      : "border-zinc-800 bg-[#0f1115] text-[#71717A] hover:text-[#F4F4F5]"
                   )}
                 >
                   {mode.replace("_", " ")}
