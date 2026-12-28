@@ -10,6 +10,7 @@ import re
 import threading
 import time
 from collections import Counter
+from contextlib import asynccontextmanager
 from datetime import datetime, timezone
 from functools import lru_cache
 from pathlib import Path
@@ -23,18 +24,22 @@ from fastapi.middleware.cors import CORSMiddleware
 from app.db import (
     add_context_rule,
     add_copilot_message,
+    archive_investigation_snapshot,
     count_live_alerts,
     delete_context_rule,
     get_alert_reviews_map,
+    get_investigation_run_counts,
     get_policies,
     init_db,
     list_context_rules,
     list_copilot_messages,
+    list_investigation_snapshots,
     list_live_alerts,
     next_live_sequence,
     save_live_alert,
     toggle_context_rule,
     update_alert_review,
+    update_live_alert_intel_proof,
     update_live_alert_triage,
     update_policies,
 )
@@ -51,17 +56,20 @@ from app.ml.classifier import (
 from app.schemas import (
     AlertInput,
     AlertReviewUpdate,
+    AutoIngestStartRequest,
     ContextRuleCreate,
     ContextRuleToggle,
     CopilotAskRequest,
     DemoStartRequest,
     FreeCheckRequest,
     PoliciesUpdate,
+    ReinvestigateRequest,
     SOARExecuteRequest,
     StageTimings,
     TriageResponse,
 )
 from app.soar.actions import execute_soar_action, get_audit_logs, get_blocklist
+from app.services.auto_ingest import auto_ingest_scheduler
 from app.utils.labels import get_english_display_title
 from app.utils.mitre import map_mitre_from_record, map_mitre_techniques
 from app.verifier.evidence_verifier import verify_and_gate
@@ -121,10 +129,41 @@ def _parse_allowed_origins() -> list[str]:
     return origins or ["http://localhost:3000"]
 
 
+def _extract_passive_confidence(record: dict[str, Any]) -> int | None:
+    if record.get("confidence") is not None:
+        try:
+            return int(record["confidence"])
+        except (TypeError, ValueError):
+            pass
+    req_body = str(record.get("req_body") or "").strip()
+    if req_body.startswith("{"):
+        try:
+            meta = json.loads(req_body)
+            if isinstance(meta, dict) and meta.get("confidence") is not None:
+                return int(meta["confidence"])
+        except (ValueError, TypeError):
+            pass
+    return None
+
+
 def _infer_severity(record: dict[str, Any]) -> Literal["low", "medium", "high", "critical"]:
-    """Map SecAlertBench kill chain / attack metadata to a UI severity level."""
-    kill_chain = str(record.get("kill_chain_all", "")).lower()
+    """Map SecAlertBench kill chain / attack metadata or passive IOC confidence to severity."""
+    proto = str(record.get("proto", "")).lower()
     attack_type = str(record.get("attack_type", "")).lower()
+
+    if proto == "threat-feed":
+        conf = _extract_passive_confidence(record)
+        if conf is not None:
+            if conf >= 90:
+                return "high"
+            if conf >= 70:
+                return "medium"
+            return "low"
+        if "high-confidence" in attack_type or "c2" in attack_type:
+            return "high"
+        return "medium" if attack_type else "low"
+
+    kill_chain = str(record.get("kill_chain_all", "")).lower()
     if (
         "漏洞利用" in kill_chain
         or "代码执行" in attack_type
@@ -202,6 +241,33 @@ def _record_to_alert_input(
 def _live_row_to_alert_input(row: dict[str, Any]) -> AlertInput:
     display_title = row.get("display_title") or row["title"]
     mitre = map_mitre_from_record(row["raw_payload"], display_title=display_title)
+    triage_intel = (row.get("triage") or {}).get("threat_intel") or {}
+    cc = row.get("country_code") or triage_intel.get("country_code")
+    if not cc and triage_intel:
+        cc, _ = _extract_country_and_isp(triage_intel)
+
+    feed_name = row.get("intel_feed_name") or row["raw_payload"].get("intel_feed_name")
+    feed_url = row.get("intel_feed_url") or row["raw_payload"].get("intel_feed_url")
+    fetched_at = row.get("intel_fetched_at") or triage_intel.get("intel_fetched_at")
+    raw_intel = row.get("raw_intel_json") or triage_intel.get("raw_intel_json")
+
+    provenance = {
+        "country_code": cc,
+        "isp": row.get("isp") or triage_intel.get("isp"),
+        "domain": row.get("domain") or triage_intel.get("domain"),
+        "usage_type": row.get("usage_type") or triage_intel.get("usage_type"),
+        "total_reports": (
+            row.get("total_reports")
+            if row.get("total_reports") is not None
+            else triage_intel.get("total_reports")
+        ),
+        "last_reported_at": row.get("last_reported_at") or triage_intel.get("last_reported_at"),
+        "intel_feed_name": feed_name,
+        "intel_feed_url": feed_url,
+        "intel_fetched_at": fetched_at,
+        "raw_intel_json": raw_intel,
+    }
+
     return AlertInput(
         alert_id=row["alert_id"],
         title=row["title"],
@@ -216,14 +282,23 @@ def _live_row_to_alert_input(row: dict[str, Any]) -> AlertInput:
         analyst_feedback=row.get("analyst_feedback"),
         reviewed_at=row.get("reviewed_at"),
         mitre_techniques=mitre,
+        country_code=cc,
+        provenance=provenance,
         raw_payload=row["raw_payload"],
     )
+
+
+@asynccontextmanager
+async def lifespan(_app: FastAPI):
+    yield
+    await auto_ingest_scheduler.shutdown()
 
 
 app = FastAPI(
     title="SecAlertBench Triage API",
     version="0.5.0",
     description="Evidence-grounded 3-stage threat detection, correlation, enrichment, and SOAR service.",
+    lifespan=lifespan,
 )
 
 app.add_middleware(
@@ -260,29 +335,37 @@ def get_alerts(
     """
     if sample_limit is not None:
         live_rows = list_live_alerts(limit=200)
+        run_counts = get_investigation_run_counts()
         combined: list[AlertInput] = [_live_row_to_alert_input(row) for row in live_rows]
         reviews_map = get_alert_reviews_map()
         records = _load_secalertbench_records()
         if not records:
             combined.extend(FALLBACK_MOCK_ALERTS[:sample_limit])
-            return combined
-        for idx, rec in enumerate(records[:sample_limit]):
-            alert_id = f"SAB-{idx + 1:04d}"
-            combined.append(
-                _record_to_alert_input(idx, rec, review_meta=reviews_map.get(alert_id))
-            )
+        else:
+            for idx, rec in enumerate(records[:sample_limit]):
+                alert_id = f"SAB-{idx + 1:04d}"
+                combined.append(
+                    _record_to_alert_input(idx, rec, review_meta=reviews_map.get(alert_id))
+                )
+        for item in combined:
+            item.investigation_run_count = run_counts.get(item.alert_id, 0)
         return combined
 
     live_rows = list_live_alerts(limit=limit)
+    run_counts = get_investigation_run_counts()
     combined = [_live_row_to_alert_input(row) for row in live_rows]
     remaining = limit - len(combined)
     if remaining <= 0:
+        for item in combined:
+            item.investigation_run_count = run_counts.get(item.alert_id, 0)
         return combined
 
     reviews_map = get_alert_reviews_map()
     records = _load_secalertbench_records()
     if not records:
         combined.extend(FALLBACK_MOCK_ALERTS[:remaining])
+        for item in combined:
+            item.investigation_run_count = run_counts.get(item.alert_id, 0)
         return combined
 
     for idx, rec in enumerate(records[:remaining]):
@@ -290,10 +373,31 @@ def get_alerts(
         combined.append(
             _record_to_alert_input(idx, rec, review_meta=reviews_map.get(alert_id))
         )
+    for item in combined:
+        item.investigation_run_count = run_counts.get(item.alert_id, 0)
     return combined
 
 
+def _find_alert_dict_by_id(alert_id: str) -> dict[str, Any] | None:
+    for row in list_live_alerts(limit=200):
+        if row["alert_id"] == alert_id:
+            return _live_row_to_alert_input(row).model_dump()
+    if alert_id.startswith("SAB-"):
+        try:
+            idx = int(alert_id.split("-")[1]) - 1
+            records = _load_secalertbench_records()
+            if 0 <= idx < len(records):
+                reviews_map = get_alert_reviews_map()
+                return _record_to_alert_input(
+                    idx, records[idx], review_meta=reviews_map.get(alert_id)
+                ).model_dump()
+        except (IndexError, ValueError):
+            pass
+    return None
+
+
 @app.patch("/api/alerts/{alert_id}/review")
+@app.patch("/api/alerts/{alert_id}/status")
 def review_alert(alert_id: str, body: AlertReviewUpdate) -> dict[str, Any]:
     """Update analyst case lifecycle status and/or TP/FP feedback in SQLite."""
     updated = update_alert_review(
@@ -301,7 +405,61 @@ def review_alert(alert_id: str, body: AlertReviewUpdate) -> dict[str, Any]:
         review_status=body.review_status,
         analyst_feedback=body.analyst_feedback,
     )
-    return {"status": "ok", **updated}
+    if body.review_status in {"investigated", "resolved", "false_positive", "contained"}:
+        archive_investigation_snapshot(
+            alert_id,
+            status_outcome=body.review_status,
+            archive_reason="marked_investigated",
+            analyst_note=body.analyst_note,
+            fallback_alert=_find_alert_dict_by_id(alert_id),
+        )
+    run_counts = get_investigation_run_counts()
+    return {
+        "status": "ok",
+        **updated,
+        "investigation_run_count": run_counts.get(alert_id, 0),
+    }
+
+
+@app.get("/api/alerts/{alert_id}/investigations")
+def get_alert_investigations(alert_id: str) -> dict[str, Any]:
+    """Return all archived investigation snapshots for an alert (newest first)."""
+    snapshots = list_investigation_snapshots(alert_id)
+    return {
+        "alert_id": alert_id,
+        "run_count": len(snapshots),
+        "snapshots": snapshots,
+    }
+
+
+@app.post("/api/alerts/{alert_id}/reinvestigate")
+def reinvestigate_alert_endpoint(
+    alert_id: str,
+    body: ReinvestigateRequest | None = Body(default=None),
+) -> dict[str, Any]:
+    """Archive current investigation snapshot and reopen alert to Active Queue for fresh triage."""
+    existing = _find_alert_dict_by_id(alert_id)
+    if existing is None:
+        raise HTTPException(status_code=404, detail=f"Alert {alert_id} not found.")
+
+    current_status = str(existing.get("review_status") or "open")
+    archived = archive_investigation_snapshot(
+        alert_id,
+        status_outcome=current_status,
+        archive_reason="before_reinvestigate",
+        analyst_note=body.analyst_note if body else None,
+        fallback_alert=existing,
+    )
+    reopened = update_alert_review(alert_id, review_status="open", analyst_feedback=None)
+    snapshots = list_investigation_snapshots(alert_id)
+    return {
+        "status": "reopened_for_reinvestigation",
+        "alert_id": alert_id,
+        "review_status": reopened["review_status"],
+        "reviewed_at": reopened["reviewed_at"],
+        "archived_snapshot_count": len(snapshots),
+        "latest_run_number": archived["run_number"] if archived else len(snapshots),
+    }
 
 
 @app.get("/api/metrics")
@@ -356,10 +514,20 @@ def _build_correlated_incidents(window_minutes: int = 60) -> list[dict[str, Any]
         if not placed:
             clusters.append([row])
 
-    # Newest incidents first
+    # Newest incidents first; skip isolated 1-event passive threat-feed IOCs to avoid noise
     clusters.reverse()
+    filtered_clusters = [
+        c
+        for c in clusters
+        if not (
+            len(c) == 1
+            and str((c[0].get("raw_payload") or {}).get("proto", "")).lower()
+            == "threat-feed"
+        )
+    ]
+
     incidents: list[dict[str, Any]] = []
-    for idx, cluster in enumerate(clusters, start=1):
+    for idx, cluster in enumerate(filtered_clusters, start=1):
         sip = extract_source_ip(cluster[0]["raw_payload"]) or "unknown"
         max_sev = max(
             (r["severity"] for r in cluster),
@@ -551,6 +719,7 @@ def triage_alert(alert: AlertInput) -> TriageResponse:
 
     if alert.is_live:
         update_live_alert_triage(alert.alert_id, resp.model_dump())
+        update_live_alert_intel_proof(alert.alert_id, threat_intel)
 
     return resp
 
@@ -592,6 +761,9 @@ def _ingest_internal(
         raw_payload=alert.raw_payload,
         is_demo=is_demo,
         demo_run_id=demo_run_id,
+        intel_feed_name=raw_record.get("intel_feed_name") or raw_record.get("host"),
+        intel_feed_url=raw_record.get("intel_feed_url"),
+        intel_fetched_at=raw_record.get("intel_fetched_at"),
     )
 
     triage_result: TriageResponse | None = None
@@ -860,6 +1032,22 @@ def free_check(req: FreeCheckRequest) -> dict[str, Any]:
     }
 
 
+def _extract_country_and_isp(intel: dict[str, Any]) -> tuple[str | None, str | None]:
+    cc = intel.get("country_code")
+    isp = intel.get("isp")
+    if not cc or not isp:
+        summary = str(intel.get("summary") or "")
+        match = re.search(r"\(\d+\s+reports,\s*([^,]+),\s*([^)]+)\)", summary)
+        if match:
+            parsed_cc = match.group(1).strip().upper()
+            parsed_isp = match.group(2).strip()
+            if not cc and parsed_cc not in ("UNKNOWN", "N/A", ""):
+                cc = parsed_cc
+            if not isp and parsed_isp not in ("unknown ISP", "N/A", ""):
+                isp = parsed_isp
+    return (cc if cc and len(str(cc)) == 2 else None), isp
+
+
 @app.get("/api/threat-intel/summary")
 def threat_intel_summary() -> dict[str, Any]:
     """Aggregate Attack Surface & Threat Intel metrics from persisted live alerts."""
@@ -870,6 +1058,7 @@ def threat_intel_summary() -> dict[str, Any]:
     uri_counts: Counter[str] = Counter()
     rule_counts: Counter[str] = Counter()
     proto_counts: Counter[str] = Counter()
+    country_counts: Counter[str] = Counter()
 
     for row in live_rows:
         payload = row.get("raw_payload") or {}
@@ -886,11 +1075,32 @@ def threat_intel_summary() -> dict[str, Any]:
         if sip not in ip_map:
             triage_intel = (row.get("triage") or {}).get("threat_intel")
             intel = triage_intel or enrich_ip({"sip": sip})
+            cc = row.get("country_code") or intel.get("country_code")
+            isp = row.get("isp") or intel.get("isp")
+            if not cc or not isp:
+                parsed_cc, parsed_isp = _extract_country_and_isp(intel)
+                cc = cc or parsed_cc
+                isp = isp or parsed_isp
+            src = intel.get("source", "local_intel")
+            if cc and src == "abuseipdb" and not intel.get("is_private"):
+                country_counts[cc] += 1
             ip_map[sip] = {
                 "ip": sip,
                 "abuse_confidence_score": int(intel.get("abuse_confidence_score", 0)),
                 "is_private": bool(intel.get("is_private", False)),
-                "source": intel.get("source", "local_intel"),
+                "country_code": cc,
+                "isp": isp,
+                "domain": row.get("domain") or intel.get("domain"),
+                "usage_type": row.get("usage_type") or intel.get("usage_type"),
+                "total_reports": (
+                    row.get("total_reports")
+                    if row.get("total_reports") is not None
+                    else intel.get("total_reports")
+                ),
+                "last_reported_at": row.get("last_reported_at") or intel.get("last_reported_at"),
+                "intel_feed_name": row.get("intel_feed_name") or payload.get("intel_feed_name"),
+                "intel_feed_url": row.get("intel_feed_url") or payload.get("intel_feed_url"),
+                "source": src,
                 "summary": intel.get("summary", ""),
                 "hit_count": 0,
                 "last_seen": ts,
@@ -911,6 +1121,9 @@ def threat_intel_summary() -> dict[str, Any]:
         "unique_ips": len(source_ips),
         "blocked_ips_count": len(blocked_ips),
         "source_ips": source_ips,
+        "country_breakdown": [
+            {"country_code": c, "count": cnt} for c, cnt in country_counts.most_common(10)
+        ],
         "top_uris": [{"uri": u, "count": c} for u, c in uri_counts.most_common(8)],
         "top_rules": [{"rule": r, "count": c} for r, c in rule_counts.most_common(8)],
         "protocols": [{"proto": p, "count": c} for p, c in proto_counts.most_common(6)],
@@ -964,3 +1177,53 @@ def reset_demo() -> dict[str, Any]:
     """Delete ONLY demo alerts (is_demo = 1) and demo_runs, preserving real data."""
     removed = demo_runner.reset()
     return {"status": "reset", "removed_alerts": removed}
+
+
+@app.get("/api/auto-ingest/status")
+def get_auto_ingest_status() -> dict[str, Any]:
+    """Return current status and quota counters for the in-console Auto-Ingest scheduler."""
+    return auto_ingest_scheduler.get_status()
+
+
+@app.post("/api/auto-ingest/start")
+async def start_auto_ingest(
+    req: AutoIngestStartRequest | None = Body(default=None),
+) -> dict[str, Any]:
+    """Start the quota-bounded passive threat-feed Auto-Ingest scheduler."""
+    cfg = req or AutoIngestStartRequest()
+    try:
+        return await auto_ingest_scheduler.start(
+            interval_seconds=cfg.interval_seconds,
+            batch_size=cfg.batch_size,
+            max_runs=cfg.max_runs,
+            daily_cap=cfg.daily_cap,
+            run_immediately=cfg.run_immediately,
+            ingest_fn=_ingest_internal,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@app.post("/api/auto-ingest/stop")
+async def stop_auto_ingest() -> dict[str, Any]:
+    """Stop the Auto-Ingest scheduler cleanly without interrupting in-flight DB writes."""
+    return await auto_ingest_scheduler.stop()
+
+
+@app.post("/api/auto-ingest/run-now")
+async def run_auto_ingest_now(
+    daily_cap: int | None = Query(default=None, ge=0, le=1000),
+) -> dict[str, Any]:
+    """Run one guarded global-bundle batch immediately."""
+    try:
+        return await auto_ingest_scheduler.run_now(
+            ingest_fn=_ingest_internal,
+            daily_cap=daily_cap,
+            update_cap=(daily_cap is not None),
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except RuntimeError as exc:
+        msg = str(exc)
+        status_code = 429 if "Daily cap" in msg else 409
+        raise HTTPException(status_code=status_code, detail=msg) from exc

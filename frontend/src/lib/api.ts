@@ -12,6 +12,7 @@ export type Verdict =
 export type ReviewStatus =
   | "open"
   | "investigating"
+  | "investigated"
   | "contained"
   | "resolved"
   | "false_positive";
@@ -22,6 +23,19 @@ export interface MitreTechnique {
   technique_id: string;
   technique_name: string;
   label: string;
+}
+
+export interface AlertProvenance {
+  intel_feed_name?: string | null;
+  intel_feed_url?: string | null;
+  intel_fetched_at?: string | null;
+  country_code?: string | null;
+  isp?: string | null;
+  domain?: string | null;
+  usage_type?: string | null;
+  total_reports?: number | null;
+  last_reported_at?: string | null;
+  raw_intel_json?: Record<string, unknown> | null;
 }
 
 export interface AlertInput {
@@ -38,6 +52,9 @@ export interface AlertInput {
   analyst_feedback?: AnalystFeedback | null;
   reviewed_at?: string | null;
   mitre_techniques?: MitreTechnique[];
+  investigation_run_count?: number;
+  country_code?: string | null;
+  provenance?: AlertProvenance | null;
   raw_payload: Record<string, unknown>;
 }
 
@@ -99,8 +116,16 @@ export interface ThreatIntel {
   ip: string;
   is_private: boolean;
   abuse_confidence_score: number;
-  source: "abuseipdb" | "local_intel";
+  source: "abuseipdb" | "local_intel" | "demo_intel";
   summary: string;
+  country_code?: string | null;
+  isp?: string | null;
+  domain?: string | null;
+  usage_type?: string | null;
+  total_reports?: number | null;
+  last_reported_at?: string | null;
+  intel_fetched_at?: string | null;
+  raw_intel_json?: Record<string, unknown> | null;
 }
 
 export type SOARActionType = "block_ip" | "send_webhook" | "escalate_ticket";
@@ -447,12 +472,21 @@ export interface ThreatIntelSummary {
     ip: string;
     abuse_confidence_score: number;
     is_private: boolean;
+    country_code?: string | null;
+    isp?: string | null;
+    domain?: string | null;
+    usage_type?: string | null;
+    total_reports?: number | null;
+    last_reported_at?: string | null;
+    intel_feed_name?: string | null;
+    intel_feed_url?: string | null;
     source: string;
     summary: string;
     hit_count: number;
     last_seen: string;
     blocked: boolean;
   }>;
+  country_breakdown?: Array<{ country_code: string; count: number }>;
   top_uris: Array<{ uri: string; count: number }>;
   top_rules: Array<{ rule: string; count: number }>;
   protocols: Array<{ proto: string; count: number }>;
@@ -555,4 +589,146 @@ export async function resetDemoData(): Promise<{ status: string; removed_alerts:
   const res = await fetch(`${API_BASE_URL}/api/demo/reset`, { method: "DELETE" });
   if (!res.ok) throw new Error(`Failed to reset demo data (${res.status})`);
   return res.json();
+}
+
+export interface AutoIngestLastRunSummary {
+  fetched_count: number;
+  distinct_subnets: number;
+  feeds_used: string[];
+  skipped_dedup_count: number;
+  ingested_count: number;
+  created_ids: string[];
+  failed_count: number;
+}
+
+export interface AutoIngestStatus {
+  enabled: boolean;
+  running_now: boolean;
+  interval_seconds: number;
+  batch_size: number;
+  max_runs: number;
+  runs_completed: number;
+  daily_cap: number | null;
+  ingested_last_24h: number;
+  next_run_at: string | null;
+  last_run_at: string | null;
+  last_run_summary: AutoIngestLastRunSummary | null;
+  last_error: string | null;
+  stop_reason: string | null;
+  discord_mode: "LIVE" | "DRY RUN";
+}
+
+export interface AutoIngestStartConfig {
+  interval_seconds: number;
+  batch_size: number;
+  max_runs: number;
+  daily_cap?: number | null;
+  run_immediately?: boolean;
+}
+
+export async function fetchAutoIngestStatus(): Promise<AutoIngestStatus> {
+  const res = await fetch(`${API_BASE_URL}/api/auto-ingest/status`, {
+    cache: "no-store",
+  });
+  if (!res.ok) throw new Error(`Failed to fetch auto-ingest status (${res.status})`);
+  return res.json() as Promise<AutoIngestStatus>;
+}
+
+export async function startAutoIngest(
+  payload: AutoIngestStartConfig
+): Promise<AutoIngestStatus> {
+  const res = await fetch(`${API_BASE_URL}/api/auto-ingest/start`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+  if (!res.ok) {
+    const detail = await res.text();
+    throw new Error(`Failed to start auto-ingest (${res.status}): ${detail}`);
+  }
+  return res.json() as Promise<AutoIngestStatus>;
+}
+
+export async function stopAutoIngest(): Promise<AutoIngestStatus> {
+  const res = await fetch(`${API_BASE_URL}/api/auto-ingest/stop`, {
+    method: "POST",
+  });
+  if (!res.ok) throw new Error(`Failed to stop auto-ingest (${res.status})`);
+  return res.json() as Promise<AutoIngestStatus>;
+}
+
+export async function runAutoIngestNow(
+  dailyCap?: number | null
+): Promise<AutoIngestStatus> {
+  const qs =
+    dailyCap !== undefined && dailyCap !== null ? `?daily_cap=${dailyCap}` : "";
+  const res = await fetch(`${API_BASE_URL}/api/auto-ingest/run-now${qs}`, {
+    method: "POST",
+  });
+  if (!res.ok) {
+    const detail = await res.text();
+    throw new Error(`Failed to run auto-ingest batch (${res.status}): ${detail}`);
+  }
+  return res.json() as Promise<AutoIngestStatus>;
+}
+
+export interface InvestigationSnapshot {
+  id: number;
+  alert_id: string;
+  run_number: number;
+  status_outcome: string;
+  analyst_note: string | null;
+  verdict: string | null;
+  severity: string | null;
+  confidence: number | null;
+  triage_snapshot: TriageResponse | null;
+  provenance_snapshot: AlertProvenance | null;
+  investigated_at: string | null;
+  archived_at: string;
+  archive_reason: string;
+}
+
+export interface InvestigationSnapshotsResponse {
+  alert_id: string;
+  run_count: number;
+  snapshots: InvestigationSnapshot[];
+}
+
+export interface ReinvestigateResponse {
+  status: string;
+  alert_id: string;
+  review_status: ReviewStatus;
+  reviewed_at: string | null;
+  archived_snapshot_count: number;
+  latest_run_number: number;
+}
+
+export async function fetchAlertInvestigations(
+  alertId: string
+): Promise<InvestigationSnapshotsResponse> {
+  const res = await fetch(
+    `${API_BASE_URL}/api/alerts/${encodeURIComponent(alertId)}/investigations`,
+    { cache: "no-store" }
+  );
+  if (!res.ok) throw new Error(`Failed to fetch past investigations (${res.status})`);
+  return res.json() as Promise<InvestigationSnapshotsResponse>;
+}
+
+export async function reinvestigateAlert(
+  alertId: string,
+  analystNote?: string
+): Promise<ReinvestigateResponse> {
+  const res = await fetch(
+    `${API_BASE_URL}/api/alerts/${encodeURIComponent(alertId)}/reinvestigate`,
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(analystNote ? { analyst_note: analystNote } : {}),
+    }
+  );
+  if (!res.ok) {
+    const detail = await res.text();
+    throw new Error(`Failed to archive & reopen alert (${res.status}): ${detail}`);
+  }
+  return res.json() as Promise<ReinvestigateResponse>;
 }

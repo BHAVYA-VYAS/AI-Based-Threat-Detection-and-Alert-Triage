@@ -8,6 +8,7 @@ import {
   Brain,
   GitMerge,
   Globe,
+  History,
   ListFilter,
   Microscope,
   Play,
@@ -18,9 +19,11 @@ import {
 import { toast } from "sonner";
 
 import { AlertQueueTab } from "@/components/AlertQueueTab";
+import { AutoIngestControl } from "@/components/AutoIngestControl";
 import { BenchmarkMetricsTab } from "@/components/BenchmarkMetricsTab";
 import { CommandPalette, type NavTabId } from "@/components/CommandPalette";
 import { DemoProgressDock } from "@/components/DemoProgressDock";
+import { HistoryTab } from "@/components/HistoryTab";
 import { IncidentsTab } from "@/components/IncidentsTab";
 import { InvestigationViewTab } from "@/components/InvestigationViewTab";
 import { LaunchDemoModal } from "@/components/LaunchDemoModal";
@@ -57,6 +60,7 @@ const NAV_ITEMS: { id: NavTabId; label: string; icon: typeof ListFilter }[] = [
   { id: "queue", label: "Alert Queue", icon: ListFilter },
   { id: "incidents", label: "Incidents", icon: GitMerge },
   { id: "investigation", label: "Investigation", icon: Microscope },
+  { id: "history", label: "History", icon: History },
   { id: "intel", label: "Threat Intel", icon: Globe },
   { id: "playbooks", label: "Playbooks", icon: Workflow },
   { id: "metrics", label: "Benchmark Metrics", icon: BarChart3 },
@@ -93,6 +97,11 @@ export default function ConsolePage() {
   const [triageResult, setTriageResult] = useState<TriageResponse | null>(null);
   const [triageLoading, setTriageLoading] = useState(false);
   const [triageError, setTriageError] = useState<string | null>(null);
+  const [reinvestigateBanner, setReinvestigateBanner] = useState<{
+    alertId: string;
+    runNumber: number;
+  } | null>(null);
+  const [viewArchivedFlag, setViewArchivedFlag] = useState(false);
 
   const [metrics, setMetrics] = useState<BenchmarkMetricsResponse | null>(null);
   const [metricsLoading, setMetricsLoading] = useState(true);
@@ -223,10 +232,32 @@ export default function ConsolePage() {
   }
 
   function handleSelectAndInvestigate(alert: AlertInput) {
+    setReinvestigateBanner(null);
+    setViewArchivedFlag(false);
     setSelectedAlert(alert);
     setTriageResult(null);
     setActiveTab("investigation");
     void handleRunTriage(alert);
+  }
+
+  function handleViewArchived(alert: AlertInput) {
+    setReinvestigateBanner(null);
+    setViewArchivedFlag(true);
+    setSelectedAlert(alert);
+    setTriageResult(null);
+    setActiveTab("investigation");
+  }
+
+  function handleReinvestigate(alert: AlertInput, archivedRunNumber: number) {
+    setViewArchivedFlag(false);
+    setReinvestigateBanner({
+      alertId: alert.alert_id,
+      runNumber: archivedRunNumber,
+    });
+    setSelectedAlert(alert);
+    setTriageResult(null);
+    setActiveTab("investigation");
+    void refreshAlerts();
   }
 
   function handleAlertReviewUpdated(
@@ -264,7 +295,9 @@ export default function ConsolePage() {
         ? "Correlated Incidents"
         : activeTab === "investigation"
           ? `Investigation / ${selectedAlert.alert_id}`
-          : activeTab === "intel"
+          : activeTab === "history"
+            ? "Investigation History"
+            : activeTab === "intel"
             ? "Threat Intel"
             : activeTab === "playbooks"
               ? "Visual Playbooks"
@@ -304,12 +337,23 @@ export default function ConsolePage() {
               const isActive = activeTab === item.id;
               const badgeCount =
                 item.id === "queue"
-                  ? alerts.length
-                  : item.id === "incidents"
-                    ? incidents.length
-                    : item.id === "policy"
-                      ? rules.filter((r) => r.enabled).length
-                      : null;
+                  ? alerts.filter(
+                      (a) =>
+                        !["investigated", "resolved", "false_positive", "contained"].includes(
+                          a.review_status || "open"
+                        )
+                    ).length
+                  : item.id === "history"
+                    ? alerts.filter((a) =>
+                        ["investigated", "resolved", "false_positive", "contained"].includes(
+                          a.review_status || "open"
+                        )
+                      ).length
+                    : item.id === "incidents"
+                      ? incidents.length
+                      : item.id === "policy"
+                        ? rules.filter((r) => r.enabled).length
+                        : null;
               return (
                 <button
                   key={item.id}
@@ -404,6 +448,8 @@ export default function ConsolePage() {
               {shortcutLabel}
             </button>
 
+            <AutoIngestControl onBatchCompleted={() => void refreshAlerts()} />
+
             <button
               type="button"
               onClick={() => setAutoRefresh((v) => !v)}
@@ -470,6 +516,8 @@ export default function ConsolePage() {
               autoRefresh={autoRefresh}
               initialSearch={queueSearch}
               onSelectAndInvestigate={handleSelectAndInvestigate}
+              onOpenHistoryTab={() => setActiveTab("history")}
+              onAlertReviewUpdated={handleAlertReviewUpdated}
             />
           )}
           {activeTab === "incidents" && (
@@ -486,7 +534,21 @@ export default function ConsolePage() {
               loading={triageLoading}
               error={triageError}
               policies={policies}
-              onRunTriage={handleRunTriage}
+              reinvestigateBanner={reinvestigateBanner}
+              initialViewArchived={viewArchivedFlag}
+              onRunTriage={(a) => {
+                setViewArchivedFlag(false);
+                void handleRunTriage(a);
+              }}
+              onAlertReviewUpdated={handleAlertReviewUpdated}
+            />
+          )}
+          {activeTab === "history" && (
+            <HistoryTab
+              alerts={alerts}
+              loading={alertsLoading}
+              onViewArchived={handleViewArchived}
+              onReinvestigate={handleReinvestigate}
               onAlertReviewUpdated={handleAlertReviewUpdated}
             />
           )}

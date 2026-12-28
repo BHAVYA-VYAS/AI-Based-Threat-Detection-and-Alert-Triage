@@ -4,14 +4,26 @@ import { useEffect, useMemo, useState } from "react";
 import {
   Activity,
   AlertTriangle,
+  ArrowDown,
   ArrowRight,
+  ArrowUp,
+  Check,
+  History,
   Layers,
   Radio,
   Search,
   ShieldAlert,
 } from "lucide-react";
+import { toast } from "sonner";
 
-import type { AlertInput, OpsKPIs, Severity } from "@/lib/api";
+import {
+  updateAlertReview,
+  type AlertInput,
+  type AnalystFeedback,
+  type OpsKPIs,
+  type ReviewStatus,
+  type Severity,
+} from "@/lib/api";
 import { cn, formatMttc, getSlaStatus } from "@/lib/utils";
 
 interface AlertQueueTabProps {
@@ -23,6 +35,13 @@ interface AlertQueueTabProps {
   autoRefresh: boolean;
   initialSearch?: string;
   onSelectAndInvestigate: (alert: AlertInput) => void;
+  onOpenHistoryTab?: () => void;
+  onAlertReviewUpdated?: (
+    alertId: string,
+    review_status: ReviewStatus,
+    analyst_feedback: AnalystFeedback | null,
+    reviewed_at: string | null
+  ) => void;
 }
 
 const SEVERITY_STYLES: Record<Severity, { badge: string; rowBorder: string }> = {
@@ -45,6 +64,67 @@ const SEVERITY_STYLES: Record<Severity, { badge: string; rowBorder: string }> = 
 };
 
 type SeverityFilter = "all" | "critical" | "high" | "medium";
+type SortMode = "time_desc" | "time_asc" | "name_asc" | "name_desc" | "severity";
+
+const HISTORY_STATUSES = new Set<string>([
+  "investigated",
+  "resolved",
+  "false_positive",
+  "contained",
+]);
+
+const SEVERITY_ORDER: Record<Severity, number> = {
+  critical: 4,
+  high: 3,
+  medium: 2,
+  low: 1,
+};
+
+function isHistoryAlert(alert: AlertInput): boolean {
+  return HISTORY_STATUSES.has(alert.review_status || "open");
+}
+
+function parseEpochMs(ts?: string | null): number | null {
+  if (!ts) return null;
+  const ms = Date.parse(ts);
+  return Number.isNaN(ms) ? null : ms;
+}
+
+function formatRelativeAge(ms: number): string {
+  const diffSec = Math.max(0, Math.floor((Date.now() - ms) / 1000));
+  if (diffSec < 60) return `${diffSec}s ago`;
+  const mins = Math.floor(diffSec / 60);
+  if (mins < 60) return `${mins}m ago`;
+  const hrs = Math.floor(mins / 60);
+  if (hrs < 24) return `${hrs}h ago`;
+  const days = Math.floor(hrs / 24);
+  return `${days}d ago`;
+}
+
+function formatLocalCompactTime(ts?: string | null): {
+  label: string;
+  tooltip: string;
+} {
+  const ms = parseEpochMs(ts);
+  if (ms === null || !ts) {
+    return { label: "—", tooltip: "No arrival timestamp (static benchmark sample)" };
+  }
+  const d = new Date(ms);
+  const datePart = d.toLocaleDateString(undefined, {
+    day: "2-digit",
+    month: "short",
+  });
+  const timePart = d.toLocaleTimeString(undefined, {
+    hour: "2-digit",
+    minute: "2-digit",
+    second: "2-digit",
+    hour12: false,
+  });
+  return {
+    label: `${datePart}, ${timePart}`,
+    tooltip: `${ts} (${formatRelativeAge(ms)})`,
+  };
+}
 
 export function AlertQueueTab({
   alerts,
@@ -52,8 +132,11 @@ export function AlertQueueTab({
   selectedAlertId,
   loading,
   isLiveData,
+  autoRefresh: _autoRefresh,
   initialSearch = "",
   onSelectAndInvestigate,
+  onOpenHistoryTab,
+  onAlertReviewUpdated,
 }: AlertQueueTabProps) {
   const [query, setQuery] = useState(initialSearch);
 
@@ -61,17 +144,30 @@ export function AlertQueueTab({
     if (initialSearch) setQuery(initialSearch);
   }, [initialSearch]);
 
+  const [sortMode, setSortMode] = useState<SortMode>("time_desc");
   const [severityFilter, setSeverityFilter] = useState<SeverityFilter>("all");
   const [liveOnly, setLiveOnly] = useState(false);
+  const [realOnly, setRealOnly] = useState(true);
   const [focusIdx, setFocusIdx] = useState<number>(0);
+  const [busyAlertId, setBusyAlertId] = useState<string | null>(null);
 
   const kpis = useMemo(() => {
-    const liveCount = alerts.filter((a) => Boolean(a.is_live)).length;
+    const activeCount = alerts.filter((a) => !isHistoryAlert(a)).length;
+    const historyCount = alerts.length - activeCount;
+    const realCount = alerts.filter((a) => Boolean(a.is_live && !a.is_demo)).length;
+    const demoCount = alerts.filter((a) => Boolean(a.is_demo)).length;
+    const benchCount = alerts.filter((a) => !a.is_live && !a.is_demo).length;
+    const liveCount = realCount + demoCount;
     const critHighCount = alerts.filter(
       (a) => a.severity === "critical" || a.severity === "high"
     ).length;
     return {
       total: alerts.length,
+      activeCount,
+      historyCount,
+      realCount,
+      demoCount,
+      benchCount,
       liveCount,
       critHighCount,
     };
@@ -79,7 +175,9 @@ export function AlertQueueTab({
 
   const filteredAlerts = useMemo(() => {
     const q = query.trim().toLowerCase();
-    return alerts.filter((alert) => {
+    const list = alerts.filter((alert) => {
+      if (isHistoryAlert(alert)) return false;
+      if (realOnly && (!alert.is_live || alert.is_demo)) return false;
       if (liveOnly && !alert.is_live) return false;
       if (severityFilter !== "all" && alert.severity !== severityFilter) return false;
       if (!q) return true;
@@ -92,11 +190,73 @@ export function AlertQueueTab({
         alert.source.toLowerCase().includes(q)
       );
     });
-  }, [alerts, liveOnly, query, severityFilter]);
+
+    const sorted = [...list].sort((a, b) => {
+      if (sortMode === "time_desc" || sortMode === "time_asc") {
+        const tsA = parseEpochMs(a.timestamp);
+        const tsB = parseEpochMs(b.timestamp);
+        if (tsA === null && tsB === null) {
+          return a.alert_id.localeCompare(b.alert_id);
+        }
+        if (tsA === null) return 1;
+        if (tsB === null) return -1;
+        const diff = sortMode === "time_desc" ? tsB - tsA : tsA - tsB;
+        return diff !== 0 ? diff : a.alert_id.localeCompare(b.alert_id);
+      }
+
+      if (sortMode === "name_asc" || sortMode === "name_desc") {
+        const nameA = (a.display_title || a.title).toLowerCase();
+        const nameB = (b.display_title || b.title).toLowerCase();
+        const cmp = nameA.localeCompare(nameB);
+        const ordered = sortMode === "name_asc" ? cmp : -cmp;
+        return ordered !== 0 ? ordered : a.alert_id.localeCompare(b.alert_id);
+      }
+
+      // severity
+      const sevDiff = SEVERITY_ORDER[b.severity] - SEVERITY_ORDER[a.severity];
+      if (sevDiff !== 0) return sevDiff;
+      const tsA = parseEpochMs(a.timestamp);
+      const tsB = parseEpochMs(b.timestamp);
+      if (tsA !== null && tsB !== null && tsA !== tsB) return tsB - tsA;
+      return a.alert_id.localeCompare(b.alert_id);
+    });
+
+    return sorted;
+  }, [alerts, liveOnly, query, realOnly, severityFilter, sortMode]);
 
   useEffect(() => {
     setFocusIdx(0);
-  }, [query, severityFilter, liveOnly]);
+  }, [query, severityFilter, liveOnly, realOnly, sortMode]);
+
+  async function handleQuickStatus(
+    e: React.MouseEvent,
+    alert: AlertInput,
+    targetStatus: ReviewStatus
+  ) {
+    e.stopPropagation();
+    if (busyAlertId) return;
+    setBusyAlertId(alert.alert_id);
+    try {
+      const updated = await updateAlertReview(alert.alert_id, {
+        review_status: targetStatus,
+      });
+      onAlertReviewUpdated?.(
+        alert.alert_id,
+        updated.review_status,
+        updated.analyst_feedback,
+        updated.reviewed_at
+      );
+      toast.success(
+        targetStatus === "open"
+          ? `Reopened ${alert.alert_id} to Active Queue`
+          : `Moved ${alert.alert_id} to History`
+      );
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Failed to update alert status");
+    } finally {
+      setBusyAlertId(null);
+    }
+  }
 
   useEffect(() => {
     function onKeyDown(e: KeyboardEvent) {
@@ -199,6 +359,32 @@ export function AlertQueueTab({
         </div>
       </div>
 
+      {/* Active Queue Header + Quick Link to History Tab */}
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex items-center gap-2">
+          <span className="inline-flex items-center gap-1.5 rounded-[2px] border border-zinc-800 bg-[#0f1115] px-2.5 py-1 font-mono text-[11px] text-zinc-100">
+            <Layers className="h-3 w-3 text-indigo-400" />
+            Active Queue ({kpis.activeCount})
+          </span>
+          {onOpenHistoryTab && (
+            <button
+              type="button"
+              onClick={onOpenHistoryTab}
+              className="inline-flex items-center gap-1.5 rounded-[2px] border border-zinc-800 bg-[#09090b] px-2.5 py-1 font-mono text-[11px] text-zinc-400 transition-colors hover:border-emerald-500/40 hover:text-emerald-300"
+            >
+              <History className="h-3 w-3 text-emerald-400" />
+              History ({kpis.historyCount})
+              <ArrowRight className="h-3 w-3" />
+            </button>
+          )}
+        </div>
+
+        <span className="font-mono text-[10px] tabular-nums text-zinc-500">
+          Showing {filteredAlerts.length} open alert(s)
+          {realOnly && " • External IOCs only (SAB & DEMO hidden)"}
+        </span>
+      </div>
+
       {/* Compact Search & Filter Toolbar */}
       <div className="flex flex-wrap items-center justify-between gap-2 rounded-[3px] border border-zinc-800 bg-[#0f1115] p-2">
         <div className="relative min-w-[240px] flex-1">
@@ -231,9 +417,35 @@ export function AlertQueueTab({
 
           <button
             type="button"
-            onClick={() => setLiveOnly((v) => !v)}
+            title="External IOC feeds • Static SAB benchmark & demo rows excluded from default view"
+            onClick={() => {
+              setRealOnly((v) => !v);
+              setLiveOnly(false);
+            }}
             className={cn(
               "ml-1 inline-flex h-7 items-center gap-1.5 rounded-[2px] border px-2.5 font-mono text-[11px] uppercase transition-colors duration-150",
+              realOnly
+                ? "border-emerald-500/45 bg-emerald-500/15 text-emerald-200"
+                : "border-zinc-800 bg-[#09090b] text-zinc-400 hover:text-zinc-200"
+            )}
+          >
+            <span
+              className={cn(
+                "h-1.5 w-1.5 rounded-full",
+                realOnly ? "bg-emerald-400" : "bg-zinc-600"
+              )}
+            />
+            Real Only
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              setLiveOnly((v) => !v);
+              setRealOnly(false);
+            }}
+            className={cn(
+              "inline-flex h-7 items-center gap-1.5 rounded-[2px] border px-2.5 font-mono text-[11px] uppercase transition-colors duration-150",
               liveOnly
                 ? "border-rose-500/45 bg-rose-500/15 text-rose-200"
                 : "border-zinc-800 bg-[#09090b] text-zinc-400 hover:text-zinc-200"
@@ -247,6 +459,23 @@ export function AlertQueueTab({
             />
             Live Only
           </button>
+
+          <span className="ml-1 rounded-[2px] border border-zinc-800 bg-[#09090b] px-2 py-1 font-mono text-[10px] tabular-nums text-zinc-400">
+            REAL: {kpis.realCount} | DEMO: {kpis.demoCount} | BENCH: {kpis.benchCount}
+          </span>
+
+          <select
+            aria-label="Sort alerts"
+            value={sortMode}
+            onChange={(e) => setSortMode(e.target.value as SortMode)}
+            className="ml-1 h-7 rounded-[2px] border border-zinc-800 bg-[#09090b] px-2 font-mono text-[11px] text-zinc-300 focus:border-indigo-500/60 focus:outline-none"
+          >
+            <option value="time_desc">Time ↓ (Newest)</option>
+            <option value="time_asc">Time ↑ (Oldest)</option>
+            <option value="name_asc">Name A–Z</option>
+            <option value="name_desc">Name Z–A</option>
+            <option value="severity">Severity</option>
+          </select>
         </div>
       </div>
 
@@ -277,8 +506,33 @@ export function AlertQueueTab({
             <table className="w-full text-left text-xs">
               <thead className="border-b border-zinc-800 bg-[#14171d] font-mono text-[10px] uppercase tracking-wider text-zinc-400">
                 <tr>
-                  <th className="py-2 pl-3 pr-2">Alert ID</th>
-                  <th className="px-2.5 py-2">Detection / MITRE</th>
+                  <th className="py-2 pl-3 pr-2">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setSortMode((m) => (m === "time_desc" ? "time_asc" : "time_desc"))
+                      }
+                      className="inline-flex items-center gap-1 uppercase hover:text-zinc-200"
+                    >
+                      Time
+                      {sortMode === "time_desc" && <ArrowDown className="h-2.5 w-2.5 text-indigo-400" />}
+                      {sortMode === "time_asc" && <ArrowUp className="h-2.5 w-2.5 text-indigo-400" />}
+                    </button>
+                  </th>
+                  <th className="px-2.5 py-2">Alert ID</th>
+                  <th className="px-2.5 py-2">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setSortMode((m) => (m === "name_asc" ? "name_desc" : "name_asc"))
+                      }
+                      className="inline-flex items-center gap-1 uppercase hover:text-zinc-200"
+                    >
+                      Detection / MITRE
+                      {sortMode === "name_asc" && <ArrowUp className="h-2.5 w-2.5 text-indigo-400" />}
+                      {sortMode === "name_desc" && <ArrowDown className="h-2.5 w-2.5 text-indigo-400" />}
+                    </button>
+                  </th>
                   <th className="px-2.5 py-2">Severity</th>
                   <th className="px-2.5 py-2">SLA / State</th>
                   <th className="px-2.5 py-2">Source IP</th>
@@ -298,6 +552,7 @@ export function AlertQueueTab({
                   const sla = isDynamicStream
                     ? getSlaStatus(alert.severity, alert.timestamp, alert.review_status)
                     : null;
+                  const arrivalTime = formatLocalCompactTime(alert.timestamp);
 
                   return (
                     <tr
@@ -313,7 +568,14 @@ export function AlertQueueTab({
                             : "hover:bg-[#14171d]"
                       )}
                     >
-                      <td className="whitespace-nowrap py-1.5 pl-2.5 pr-2 font-mono text-[11px] tabular-nums text-zinc-200">
+                      <td
+                        className="whitespace-nowrap py-1.5 pl-2.5 pr-2 font-mono text-[11px] tabular-nums text-zinc-400"
+                        title={arrivalTime.tooltip}
+                      >
+                        {arrivalTime.label}
+                      </td>
+
+                      <td className="whitespace-nowrap px-2.5 py-1.5 font-mono text-[11px] tabular-nums text-zinc-200">
                         <div className="flex items-center gap-1.5">
                           <span>{alert.alert_id}</span>
                           {alert.is_demo ? (
@@ -331,23 +593,67 @@ export function AlertQueueTab({
                       </td>
 
                       <td className="max-w-md px-2.5 py-1.5">
-                        <div className="flex items-center gap-2">
-                          <span className="truncate font-medium text-zinc-100">
-                            {alert.display_title || alert.title}
-                          </span>
-                          {alert.mitre_techniques && alert.mitre_techniques.length > 0 && (
-                            <div className="hidden shrink-0 items-center gap-1 xl:flex">
-                              {alert.mitre_techniques.slice(0, 2).map((m) => (
-                                <span
-                                  key={m.technique_id}
-                                  className="rounded-[2px] border border-zinc-800 bg-[#09090b] px-1.5 py-0.5 font-mono text-[9px] tabular-nums text-zinc-400"
-                                >
-                                  {m.technique_id}
+                        {(() => {
+                          const isPassiveFeed =
+                            alert.source.toUpperCase() === "THREAT-FEED" ||
+                            String(alert.raw_payload?.proto || "").toLowerCase() === "threat-feed";
+                          const prov = alert.provenance;
+                          const rawScore =
+                            typeof prov?.raw_intel_json?.abuseConfidenceScore === "number"
+                              ? prov.raw_intel_json.abuseConfidenceScore
+                              : typeof alert.raw_payload?.confidence === "number"
+                                ? alert.raw_payload.confidence
+                                : null;
+                          const feedName =
+                            prov?.intel_feed_name ||
+                            (typeof alert.raw_payload?.host === "string" &&
+                            alert.raw_payload.host.trim()
+                              ? alert.raw_payload.host.trim()
+                              : null);
+                          const ispOrDomain = prov?.isp || prov?.domain || null;
+                          const subParts: string[] = [];
+                          if (rawScore !== null) subParts.push(`Score ${rawScore}`);
+                          if (
+                            prov?.total_reports !== null &&
+                            prov?.total_reports !== undefined
+                          ) {
+                            subParts.push(`${prov.total_reports} reports`);
+                          }
+                          if (ispOrDomain) subParts.push(ispOrDomain);
+                          if (feedName) subParts.push(feedName);
+                          const subLabel = isPassiveFeed ? subParts.join(" · ") : "";
+
+                          return (
+                            <div className="min-w-0">
+                              <div className="flex items-center gap-2">
+                                <span className="truncate font-medium text-zinc-100">
+                                  {alert.display_title || alert.title}
                                 </span>
-                              ))}
+                                {alert.mitre_techniques &&
+                                  alert.mitre_techniques.length > 0 && (
+                                    <div className="hidden shrink-0 items-center gap-1 xl:flex">
+                                      {alert.mitre_techniques.slice(0, 2).map((m) => (
+                                        <span
+                                          key={m.technique_id}
+                                          className="rounded-[2px] border border-zinc-800 bg-[#09090b] px-1.5 py-0.5 font-mono text-[9px] tabular-nums text-zinc-400"
+                                        >
+                                          {m.technique_id}
+                                        </span>
+                                      ))}
+                                    </div>
+                                  )}
+                              </div>
+                              {subLabel && (
+                                <div
+                                  className="mt-0.5 truncate font-mono text-[10px] tabular-nums text-zinc-400"
+                                  title={subLabel}
+                                >
+                                  {subLabel}
+                                </div>
+                              )}
                             </div>
-                          )}
-                        </div>
+                          );
+                        })()}
                       </td>
 
                       <td className="whitespace-nowrap px-2.5 py-1.5">
@@ -391,7 +697,14 @@ export function AlertQueueTab({
                       </td>
 
                       <td className="whitespace-nowrap px-2.5 py-1.5 font-mono text-[11px] tabular-nums text-zinc-300">
-                        {sip}
+                        <div className="flex items-center gap-1.5">
+                          <span>{sip}</span>
+                          {alert.country_code && !alert.is_demo && (
+                            <span className="rounded-[2px] border border-zinc-800 bg-[#09090b] px-1 py-0.5 text-[9px] text-indigo-300">
+                              {alert.country_code}
+                            </span>
+                          )}
+                        </div>
                       </td>
 
                       <td className="whitespace-nowrap px-2.5 py-1.5 font-mono text-[11px] text-zinc-500">
@@ -399,17 +712,31 @@ export function AlertQueueTab({
                       </td>
 
                       <td className="whitespace-nowrap py-1.5 pl-2 pr-3 text-right">
-                        <button
-                          type="button"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            onSelectAndInvestigate(alert);
-                          }}
-                          className="inline-flex h-6 items-center gap-1 whitespace-nowrap rounded-[2px] border border-zinc-700 bg-[#09090b] px-2 font-mono text-[11px] font-medium text-zinc-200 transition-colors duration-100 group-hover:border-indigo-500/50 group-hover:bg-indigo-500/15 group-hover:text-indigo-200"
-                        >
-                          Investigate
-                          <ArrowRight className="h-3 w-3" />
-                        </button>
+                        <div className="inline-flex items-center justify-end gap-1.5">
+                          <button
+                            type="button"
+                            disabled={busyAlertId === alert.alert_id}
+                            title="Mark investigated & move to History"
+                            onClick={(e) =>
+                              void handleQuickStatus(e, alert, "investigated")
+                            }
+                            className="inline-flex h-6 items-center gap-1 whitespace-nowrap rounded-[2px] border border-zinc-800 bg-[#09090b] px-2 font-mono text-[10px] text-zinc-400 transition-colors duration-100 hover:border-emerald-500/40 hover:bg-emerald-500/10 hover:text-emerald-300 disabled:opacity-50"
+                          >
+                            <Check className="h-3 w-3" />
+                            Done
+                          </button>
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              onSelectAndInvestigate(alert);
+                            }}
+                            className="inline-flex h-6 items-center gap-1 whitespace-nowrap rounded-[2px] border border-zinc-700 bg-[#09090b] px-2 font-mono text-[11px] font-medium text-zinc-200 transition-colors duration-100 group-hover:border-indigo-500/50 group-hover:bg-indigo-500/15 group-hover:text-indigo-200"
+                          >
+                            Investigate
+                            <ArrowRight className="h-3 w-3" />
+                          </button>
+                        </div>
                       </td>
                     </tr>
                   );

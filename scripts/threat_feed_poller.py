@@ -25,6 +25,7 @@ import hashlib
 import ipaddress
 import json
 import os
+import random
 import time
 import urllib.error
 import urllib.request
@@ -44,8 +45,8 @@ GLOBAL_FEED_BUNDLE: tuple[tuple[str, str, str], ...] = (
     ),
     (
         "blocklist-de",
-        "https://lists.blocklist.de/lists/all.txt",
-        "Brute-Force / SSH / Mail Attacker",
+        "https://lists.blocklist.de/lists/ssh.txt",
+        "Brute-Force / SSH Attacker",
     ),
     (
         "cins-army",
@@ -325,6 +326,10 @@ def normalize_ioc_to_ingest_payload(ioc: dict[str, Any]) -> dict[str, Any]:
             "xff": "",
             "rule_name": f"Passive Threat Feed IOC: {category}"[:140],
             "attack_type": category[:80],
+            "confidence": ioc.get("confidence", 85),
+            "intel_feed_name": feed_name,
+            "intel_feed_url": str(ioc.get("reference") or ""),
+            "intel_fetched_at": datetime.now(timezone.utc).isoformat(),
         },
         "auto_triage": True,
     }
@@ -422,6 +427,37 @@ def _sample_mock_iocs() -> list[dict[str, Any]]:
     ]
 
 
+def _subnet_prefix_16(ip_str: str) -> str:
+    """Return /16 prefix for IPv4 (or /32 for IPv6) to diversify sampled networks."""
+    try:
+        ip_obj = ipaddress.ip_address(ip_str)
+    except ValueError:
+        return ip_str
+    if isinstance(ip_obj, ipaddress.IPv4Address):
+        parts = str(ip_obj).split(".")
+        return f"{parts[0]}.{parts[1]}"
+    return ":".join(ip_obj.exploded.split(":")[:2])
+
+
+def _shuffle_and_diversify_bucket(
+    items: list[dict[str, Any]], rng: random.Random
+) -> list[dict[str, Any]]:
+    """Shuffle IOCs and prioritize unique /16 prefixes first."""
+    shuffled = list(items)
+    rng.shuffle(shuffled)
+    primary: list[dict[str, Any]] = []
+    overflow: list[dict[str, Any]] = []
+    seen_prefixes: set[str] = set()
+    for item in shuffled:
+        prefix = _subnet_prefix_16(str(item.get("sip") or item.get("indicator") or ""))
+        if prefix not in seen_prefixes:
+            seen_prefixes.add(prefix)
+            primary.append(item)
+        else:
+            overflow.append(item)
+    return primary + overflow
+
+
 def _round_robin_merge(buckets: list[list[dict[str, Any]]]) -> list[dict[str, Any]]:
     """Interleave IOCs round-robin across feeds so --limit samples all sources evenly."""
     merged: list[dict[str, Any]] = []
@@ -434,18 +470,23 @@ def _round_robin_merge(buckets: list[list[dict[str, Any]]]) -> list[dict[str, An
 
 
 def run_poll_pass(args: argparse.Namespace, ingest_key: str, abuse_key: str) -> None:
+    rng: random.Random = (
+        random.Random(args.seed) if args.seed is not None else random.SystemRandom()
+    )
     iocs: list[dict[str, Any]] = []
     if args.global_bundle:
         buckets: list[list[dict[str, Any]]] = []
         for f_name, f_url, f_cat in GLOBAL_FEED_BUNDLE:
             fetched = fetch_plain_ip_feed(f_url, f_name, category=f_cat)
             if fetched:
-                buckets.append(fetched)
+                buckets.append(_shuffle_and_diversify_bucket(fetched, rng))
         iocs.extend(_round_robin_merge(buckets))
     if args.ip_feed_url:
-        iocs.extend(fetch_plain_ip_feed(args.ip_feed_url, args.feed_name or "ip-blocklist"))
+        fetched = fetch_plain_ip_feed(args.ip_feed_url, args.feed_name or "ip-blocklist")
+        iocs.extend(_shuffle_and_diversify_bucket(fetched, rng))
     if args.json_feed_url:
-        iocs.extend(fetch_json_ioc_feed(args.json_feed_url, args.feed_name or "json-ioc-feed"))
+        fetched = fetch_json_ioc_feed(args.json_feed_url, args.feed_name or "json-ioc-feed")
+        iocs.extend(_shuffle_and_diversify_bucket(fetched, rng))
     if args.use_abuseipdb_blacklist:
         iocs.extend(fetch_abuseipdb_blacklist(abuse_key, args.limit))
     if args.sample_mock and not iocs:
@@ -456,14 +497,23 @@ def run_poll_pass(args: argparse.Namespace, ingest_key: str, abuse_key: str) -> 
         return
 
     state = load_dedup_state(args.state_file)
-    fresh_iocs: list[tuple[str, dict[str, Any]]] = []
+    fresh_unique_subnet: list[tuple[str, dict[str, Any]]] = []
+    fresh_same_subnet: list[tuple[str, dict[str, Any]]] = []
+    seen_subnets: set[str] = set()
     for ioc in iocs:
         key = _dedup_key(ioc)
         if _is_recently_ingested(state, key, args.dedup_ttl_hours):
             continue
-        fresh_iocs.append((key, ioc))
-        if len(fresh_iocs) >= args.limit:
-            break
+        prefix = _subnet_prefix_16(str(ioc.get("sip") or ioc.get("indicator") or ""))
+        if prefix not in seen_subnets:
+            seen_subnets.add(prefix)
+            fresh_unique_subnet.append((key, ioc))
+            if len(fresh_unique_subnet) >= args.limit:
+                break
+        else:
+            fresh_same_subnet.append((key, ioc))
+
+    fresh_iocs = (fresh_unique_subnet + fresh_same_subnet)[: args.limit]
 
     print(
         f"[Poller] Fetched {len(iocs)} IOCs; {len(fresh_iocs)} new after {args.dedup_ttl_hours}h dedup (limit={args.limit})."
@@ -519,6 +569,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--api-key", default="", help="Optional X-API-Key override.")
     parser.add_argument("--env-file", type=Path, default=None, help="Optional .env file path.")
     parser.add_argument("--limit", type=int, default=5, help="Max indicators per pass (default: 5).")
+    parser.add_argument("--seed", type=int, default=None, help="Optional PRNG seed for reproducible shuffling (default: SystemRandom).")
     parser.add_argument("--delay", type=float, default=2.0, help="Seconds between POSTs (default: 2.0).")
     parser.add_argument(
         "--dedup-ttl-hours",

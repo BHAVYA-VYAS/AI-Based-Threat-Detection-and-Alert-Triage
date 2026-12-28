@@ -6,7 +6,7 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, Field
 
-ReviewStatus = Literal["open", "investigating", "contained", "resolved", "false_positive"]
+ReviewStatus = Literal["open", "investigating", "investigated", "contained", "resolved", "false_positive"]
 AnalystFeedback = Literal["confirmed_tp", "overridden_fp"]
 
 
@@ -52,6 +52,18 @@ class AlertInput(BaseModel):
     mitre_techniques: list[dict[str, str]] = Field(
         default_factory=list,
         description="Deterministically mapped MITRE ATT&CK tactics and techniques.",
+    )
+    investigation_run_count: int = Field(
+        default=0,
+        description="Number of archived investigation snapshots for this alert.",
+    )
+    country_code: str | None = Field(
+        default=None,
+        description="2-letter ISO country code from external threat intel.",
+    )
+    provenance: dict[str, Any] | None = Field(
+        default=None,
+        description="External feed & AbuseIPDB provenance + sanitized raw_intel_json.",
     )
     raw_payload: dict[str, Any] = Field(
         default_factory=dict,
@@ -146,6 +158,13 @@ class AlertReviewUpdate(BaseModel):
 
     review_status: ReviewStatus | None = None
     analyst_feedback: AnalystFeedback | None = None
+    analyst_note: str | None = Field(default=None, max_length=1000)
+
+
+class ReinvestigateRequest(BaseModel):
+    """Optional request body for POST /api/alerts/{alert_id}/reinvestigate."""
+
+    analyst_note: str | None = Field(default=None, max_length=1000)
 
 
 class SOARExecuteRequest(BaseModel):
@@ -199,3 +218,13 @@ class DemoStartRequest(BaseModel):
     ] = "web_intrusion_campaign"
     interval_sec: float = Field(default=1.0, ge=0.2, le=10.0)
     notify_discord: bool = False
+
+
+class AutoIngestStartRequest(BaseModel):
+    """Configuration for the quota-bounded in-console Auto-Ingest scheduler."""
+
+    interval_seconds: int = Field(default=300, ge=120, le=3600)
+    batch_size: int = Field(default=10, ge=1, le=15)
+    max_runs: int = Field(default=6, ge=1, le=24)
+    daily_cap: int | None = Field(default=60, ge=0, le=1000)
+    run_immediately: bool = True

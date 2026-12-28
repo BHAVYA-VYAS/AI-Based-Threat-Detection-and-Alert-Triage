@@ -6,6 +6,7 @@ import {
   Brain,
   GitMerge,
   Globe,
+  History,
   ListFilter,
   Microscope,
   Play,
@@ -19,6 +20,7 @@ export type NavTabId =
   | "queue"
   | "incidents"
   | "investigation"
+  | "history"
   | "intel"
   | "playbooks"
   | "metrics"

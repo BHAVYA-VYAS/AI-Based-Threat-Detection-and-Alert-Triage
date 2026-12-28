@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import ipaddress
 import os
+from datetime import datetime, timezone
 from functools import lru_cache
 from pathlib import Path
 from typing import Any
@@ -131,15 +132,44 @@ def _query_abuseipdb_cached(ip_str: str, api_key: str) -> dict[str, Any] | None:
             data = resp.json().get("data", {})
             score = int(data.get("abuseConfidenceScore", 0))
             reports = int(data.get("totalReports", 0))
-            country = data.get("countryCode") or "unknown"
-            isp = data.get("isp") or "unknown ISP"
+            country = str(data.get("countryCode") or "").strip().upper() or None
+            isp = str(data.get("isp") or "").strip() or None
+            domain = str(data.get("domain") or "").strip() or None
+            usage_type = str(data.get("usageType") or "").strip() or None
+            last_reported_at = str(data.get("lastReportedAt") or "").strip() or None
+            fetched_at = datetime.now(timezone.utc).isoformat()
+
+            # Strictly sanitized AbuseIPDB payload (zero API keys or auth headers)
+            sanitized_raw = {
+                "ipAddress": data.get("ipAddress") or ip_str,
+                "isPublic": data.get("isPublic"),
+                "ipVersion": data.get("ipVersion"),
+                "isWhitelisted": data.get("isWhitelisted"),
+                "abuseConfidenceScore": score,
+                "countryCode": country,
+                "usageType": usage_type,
+                "isp": isp,
+                "domain": domain,
+                "totalReports": reports,
+                "numDistinctUsers": data.get("numDistinctUsers"),
+                "lastReportedAt": last_reported_at,
+            }
+
             return {
                 "ip": ip_str,
                 "is_private": bool(data.get("isPublic") is False),
                 "abuse_confidence_score": score,
+                "country_code": country,
+                "isp": isp,
+                "domain": domain,
+                "usage_type": usage_type,
+                "total_reports": reports,
+                "last_reported_at": last_reported_at,
+                "intel_fetched_at": fetched_at,
+                "raw_intel_json": sanitized_raw,
                 "source": "abuseipdb",
                 "summary": (
-                    f"AbuseIPDB score {score}/100 ({reports} reports, {country}, {isp})."
+                    f"AbuseIPDB score {score}/100 ({reports} reports, {country or 'unknown'}, {isp or 'unknown ISP'})."
                 ),
             }
     except Exception:

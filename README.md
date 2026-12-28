@@ -55,6 +55,18 @@ See [docs/architecture.md](docs/architecture.md) for the full module breakdown.
 
 ---
 
+## Data Transparency
+
+| Badge / ID | Source & Purpose | Provenance & Handling |
+| --- | --- | --- |
+| **`REAL` / `LIVE`** (`LIVE-xxxx`) | Passive external threat-feed IOCs (Feodo Tracker, AbuseIPDB, CINS Army, Emerging Threats, GreenSnow) & live honeypot captures | Enriched with AbuseIPDB v2 (`countryCode`, `isp`, `domain`, `usageType`, `totalReports`), sanitized `raw_intel_json`, and external `https://www.abuseipdb.com/check/<ip>` verification links. No fabricated HTTP exploit payloads for passive IOCs. |
+| **`BENCH`** (`SAB-xxxx`) | Static offline labeled dataset (`secalertbench.json`) kept strictly for reproducible ML evaluation and `Benchmark Metrics` | Excluded from the default `REAL ONLY` queue view in `/console`; toggle `Real Only` off to inspect benchmark samples. |
+| **`DEMO`** (`LIVE-xxxx` demo) | Simulated RFC 5737 HTTP walkthrough alerts triggered via `Launch Demo` | Tagged `is_demo=1`, excluded from `REAL ONLY`, and removable anytime with `Clear Demo Data`. |
+
+> **Note:** Stage 2 verdicts, confidence scores, and analyst explanations are AI-generated triage narratives grounded on those raw input records and verified programmatically by Stage 3 before any automated action.
+
+---
+
 ## Benchmark Results (Recorded Evaluation)
 
 ### Stage 1 XGBoost Pre-Filter (`backend/app/ml/metrics.json`)

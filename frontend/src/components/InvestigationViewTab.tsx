@@ -7,12 +7,17 @@ import {
   Bot,
   Check,
   CheckCircle2,
+  ChevronDown,
+  ChevronRight,
   Copy,
   Download,
+  ExternalLink,
   FileCode2,
   FileWarning,
+  History,
   Loader2,
   Play,
+  RotateCcw,
   Send,
   ShieldBan,
   ShieldCheck,
@@ -23,12 +28,14 @@ import { toast } from "sonner";
 import {
   askCopilot,
   executeSoarAction,
+  fetchAlertInvestigations,
   fetchCopilotHistory,
   fetchSoarLogs,
   updateAlertReview,
   type AlertInput,
   type AnalystFeedback,
   type CopilotMessage,
+  type InvestigationSnapshot,
   type ReviewStatus,
   type SOARActionType,
   type SOARAuditEntry,
@@ -49,6 +56,8 @@ interface InvestigationViewTabProps {
   loading: boolean;
   error: string | null;
   policies?: SocPolicies;
+  reinvestigateBanner?: { alertId: string; runNumber: number } | null;
+  initialViewArchived?: boolean;
   onRunTriage: (alert: AlertInput) => void;
   onAlertReviewUpdated?: (
     alertId: string,
@@ -114,10 +123,12 @@ function parseIntelMetadata(summary?: string): {
 
 export function InvestigationViewTab({
   alert,
-  triageResult,
+  triageResult: liveTriageResult,
   loading,
   error,
   policies,
+  reinvestigateBanner,
+  initialViewArchived = false,
   onRunTriage,
   onAlertReviewUpdated,
 }: InvestigationViewTabProps) {
@@ -136,8 +147,19 @@ export function InvestigationViewTab({
 
   const [showDefenseRules, setShowDefenseRules] = useState(false);
   const [defenseTab, setDefenseTab] = useState<"nginx" | "modsecurity" | "sigma">("nginx");
+  const [showRawIntelJson, setShowRawIntelJson] = useState(false);
+  const [quickOutcome, setQuickOutcome] = useState<
+    "true_positive" | "false_positive" | "escalated" | "benign"
+  >("true_positive");
+  const [snapshots, setSnapshots] = useState<InvestigationSnapshot[]>([]);
+  const [selectedSnapshot, setSelectedSnapshot] = useState<InvestigationSnapshot | null>(null);
+
+  const triageResult = selectedSnapshot ? selectedSnapshot.triage_snapshot : liveTriageResult;
 
   const reviewStatus: ReviewStatus = alert.review_status || "open";
+  const isInHistory = ["investigated", "resolved", "false_positive", "contained"].includes(
+    reviewStatus
+  );
   const analystFeedback: AnalystFeedback | null = alert.analyst_feedback ?? null;
   const sla = getSlaStatus(alert.severity, alert.timestamp, reviewStatus);
 
@@ -145,6 +167,10 @@ export function InvestigationViewTab({
     triageResult?.threat_intel?.ip ||
     String(alert.raw_payload.sip || alert.raw_payload.src_ip || "").trim() ||
     undefined;
+
+  useEffect(() => {
+    setSelectedSnapshot(null);
+  }, [alert.alert_id]);
 
   useEffect(() => {
     setManualSoarMs(null);
@@ -156,7 +182,15 @@ export function InvestigationViewTab({
     fetchCopilotHistory(alert.alert_id)
       .then((msgs) => setCopilotHistory(msgs))
       .catch(() => setCopilotHistory([]));
-  }, [alert.alert_id, triageResult?.alert_id]);
+    fetchAlertInvestigations(alert.alert_id)
+      .then((res) => {
+        setSnapshots(res.snapshots);
+        if (initialViewArchived && !liveTriageResult && res.snapshots.length > 0) {
+          setSelectedSnapshot(res.snapshots[0]);
+        }
+      })
+      .catch(() => setSnapshots([]));
+  }, [alert.alert_id, liveTriageResult?.alert_id, alert.review_status, initialViewArchived]);
 
   async function handleAskCopilot(e: React.FormEvent) {
     e.preventDefault();
@@ -240,6 +274,27 @@ export function InvestigationViewTab({
 
   const intel = triageResult?.threat_intel;
   const intelMeta = parseIntelMetadata(intel?.summary);
+  const prov = alert.provenance;
+  const rawIntelJson = intel?.raw_intel_json ?? prov?.raw_intel_json ?? null;
+  const provCountry = intel?.country_code ?? prov?.country_code ?? alert.country_code ?? null;
+  const provIsp = intel?.isp ?? prov?.isp ?? null;
+  const provDomain = intel?.domain ?? prov?.domain ?? null;
+  const provUsageType = intel?.usage_type ?? prov?.usage_type ?? null;
+  const provTotalReports = intel?.total_reports ?? prov?.total_reports ?? null;
+  const provLastReported = intel?.last_reported_at ?? prov?.last_reported_at ?? null;
+  const provFetchedAt = intel?.intel_fetched_at ?? prov?.intel_fetched_at ?? null;
+  const provFeedName = prov?.intel_feed_name ?? null;
+  const provFeedUrl = prov?.intel_feed_url ?? null;
+  const isSafeHttpsUrl = Boolean(provFeedUrl && provFeedUrl.startsWith("https://"));
+  const isPublicRoutableIp = Boolean(
+    sip &&
+      !alert.is_demo &&
+      !intel?.is_private &&
+      intel?.source !== "demo_intel" &&
+      !/^(127\.|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|203\.0\.113\.|198\.51\.100\.|192\.0\.2\.|::1$)/.test(
+        sip
+      )
+  );
   const soarTriggeredForAlert = soarLogs.some((l) => l.alert_id === alert.alert_id);
 
   // 4-step pipeline stepper state
@@ -375,6 +430,7 @@ export function InvestigationViewTab({
             >
               <option value="open">Open</option>
               <option value="investigating">Investigating</option>
+              <option value="investigated">Investigated</option>
               <option value="contained">Contained</option>
               <option value="resolved">Resolved</option>
               <option value="false_positive">False Positive</option>
@@ -417,6 +473,70 @@ export function InvestigationViewTab({
             >
               Override FP
             </button>
+
+            {isInHistory ? (
+              <button
+                type="button"
+                disabled={reviewBusy}
+                onClick={() =>
+                  void handleReviewUpdate({
+                    review_status: "open",
+                  })
+                }
+                className="inline-flex items-center gap-1 rounded-[2px] border border-amber-500/40 bg-amber-500/10 px-2.5 py-1 text-xs font-medium text-amber-200 transition-colors duration-150 hover:bg-amber-500/20 disabled:opacity-50"
+              >
+                <RotateCcw className="h-3 w-3" />
+                Reopen to Queue
+              </button>
+            ) : (
+              <div className="inline-flex items-center gap-1">
+                <select
+                  aria-label="Investigation outcome"
+                  value={quickOutcome}
+                  onChange={(e) =>
+                    setQuickOutcome(
+                      e.target.value as
+                        | "true_positive"
+                        | "false_positive"
+                        | "escalated"
+                        | "benign"
+                    )
+                  }
+                  className="rounded-[2px] border border-zinc-800 bg-[#09090b] px-2 py-1 text-xs text-[#A1A1AA] focus:border-emerald-500/50 focus:outline-none"
+                >
+                  <option value="true_positive">True Positive</option>
+                  <option value="false_positive">False Positive</option>
+                  <option value="escalated">Escalated</option>
+                  <option value="benign">Benign</option>
+                </select>
+                <button
+                  type="button"
+                  disabled={reviewBusy}
+                  onClick={() => {
+                    const targetStatus: ReviewStatus =
+                      quickOutcome === "false_positive" || quickOutcome === "benign"
+                        ? "false_positive"
+                        : quickOutcome === "true_positive"
+                          ? "resolved"
+                          : "investigated";
+                    const feedback: AnalystFeedback | undefined =
+                      quickOutcome === "true_positive"
+                        ? "confirmed_tp"
+                        : quickOutcome === "false_positive" || quickOutcome === "benign"
+                          ? "overridden_fp"
+                          : undefined;
+                    void handleReviewUpdate({
+                      review_status: targetStatus,
+                      analyst_feedback: feedback,
+                    });
+                  }}
+                  className="inline-flex items-center gap-1 rounded-[2px] border border-emerald-500/40 bg-emerald-500/15 px-2.5 py-1 text-xs font-medium text-emerald-200 transition-colors duration-150 hover:bg-emerald-500/25 disabled:opacity-50"
+                >
+                  <Check className="h-3 w-3" />
+                  Mark Investigated → History
+                </button>
+              </div>
+            )}
           </div>
         </div>
 
@@ -438,7 +558,10 @@ export function InvestigationViewTab({
           <button
             type="button"
             disabled={loading}
-            onClick={() => onRunTriage(alert)}
+            onClick={() => {
+              setSelectedSnapshot(null);
+              onRunTriage(alert);
+            }}
             className="inline-flex items-center gap-2 rounded-[2px] bg-[#F4F4F5] px-4 py-2 text-xs font-semibold text-[#09090B] transition-all duration-150 hover:bg-white disabled:cursor-not-allowed disabled:opacity-60"
           >
             {loading ? (
@@ -455,6 +578,109 @@ export function InvestigationViewTab({
           </button>
         </div>
       </div>
+
+      {/* Re-investigate Info Banner */}
+      {reinvestigateBanner &&
+        reinvestigateBanner.alertId === alert.alert_id &&
+        !liveTriageResult &&
+        !selectedSnapshot && (
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-[3px] border border-indigo-500/35 bg-indigo-500/10 px-4 py-2.5 text-xs text-indigo-200">
+            <div className="flex items-center gap-2 font-mono">
+              <History className="h-3.5 w-3.5 text-indigo-300" />
+              <span>
+                Previous investigation archived (Run #{reinvestigateBanner.runNumber}) — click{" "}
+                <strong className="text-white">Run Triage</strong> to re-analyze.
+              </span>
+            </div>
+            {snapshots.length > 0 && (
+              <button
+                type="button"
+                onClick={() => setSelectedSnapshot(snapshots[0])}
+                className="rounded-[2px] border border-indigo-400/40 bg-[#09090b] px-2.5 py-1 font-mono text-[11px] text-indigo-200 hover:bg-indigo-500/20"
+              >
+                Inspect Run #{snapshots[0].run_number}
+              </button>
+            )}
+          </div>
+        )}
+
+      {/* Previous Investigations Switcher */}
+      {snapshots.length > 0 && (
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-[3px] border border-zinc-800 bg-[#0f1115] px-4 py-2.5">
+          <div className="flex flex-wrap items-center gap-1.5">
+            <span className="inline-flex items-center gap-1.5 font-mono text-[11px] uppercase tracking-wider text-zinc-400">
+              <History className="h-3.5 w-3.5 text-indigo-400" />
+              Previous Investigations ({snapshots.length})
+            </span>
+
+            <button
+              type="button"
+              onClick={() => setSelectedSnapshot(null)}
+              className={cn(
+                "ml-1 rounded-[2px] border px-2 py-0.5 font-mono text-[11px] transition-colors",
+                selectedSnapshot === null
+                  ? "border-indigo-500/50 bg-indigo-500/15 text-indigo-200"
+                  : "border-zinc-800 bg-[#09090b] text-zinc-400 hover:text-zinc-200"
+              )}
+            >
+              Current Live State
+            </button>
+
+            {snapshots.map((snap) => {
+              const active = selectedSnapshot?.id === snap.id;
+              return (
+                <button
+                  key={snap.id}
+                  type="button"
+                  onClick={() => setSelectedSnapshot(snap)}
+                  className={cn(
+                    "inline-flex items-center gap-1.5 rounded-[2px] border px-2 py-0.5 font-mono text-[11px] tabular-nums transition-colors",
+                    active
+                      ? "border-amber-500/50 bg-amber-500/15 text-amber-200"
+                      : "border-zinc-800 bg-[#09090b] text-zinc-400 hover:text-zinc-200"
+                  )}
+                >
+                  <span>Run #{snap.run_number}</span>
+                  <span className="text-zinc-500">·</span>
+                  <span className="uppercase">{snap.status_outcome.replace("_", " ")}</span>
+                  {snap.verdict && (
+                    <>
+                      <span className="text-zinc-500">·</span>
+                      <span className="uppercase">{snap.verdict.replace("_", " ")}</span>
+                    </>
+                  )}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
+      {/* Archived Snapshot Read-Only Banner */}
+      {selectedSnapshot && (
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-[3px] border border-amber-500/40 bg-amber-500/10 px-4 py-2.5 text-xs text-amber-200">
+          <div className="flex flex-wrap items-center gap-2 font-mono">
+            <span className="rounded-[2px] border border-amber-500/40 bg-[#09090b] px-1.5 py-0.5 text-[10px] font-semibold uppercase text-amber-300">
+              ARCHIVED SNAPSHOT
+            </span>
+            <span>
+              Run #{selectedSnapshot.run_number} · Outcome:{" "}
+              {selectedSnapshot.status_outcome.replace("_", " ").toUpperCase()} · Archived{" "}
+              {formatTimestamp(selectedSnapshot.archived_at)}
+            </span>
+            {selectedSnapshot.analyst_note && (
+              <span className="text-amber-100/80">· Note: {selectedSnapshot.analyst_note}</span>
+            )}
+          </div>
+          <button
+            type="button"
+            onClick={() => setSelectedSnapshot(null)}
+            className="rounded-[2px] border border-amber-400/40 bg-[#09090b] px-2.5 py-1 font-mono text-[11px] text-amber-200 hover:bg-amber-500/20"
+          >
+            Return to Current Live State
+          </button>
+        </div>
+      )}
 
       {/* 4-Step Pipeline Stepper Bar */}
       <div className="rounded-[3px] border border-zinc-800 bg-[#0f1115] px-5 py-3.5">
@@ -552,9 +778,14 @@ export function InvestigationViewTab({
           {/* Verdict & Reasoning Card */}
           <div className="rounded-[3px] border border-zinc-800 bg-[#0f1115] p-5">
             <div className="flex items-center justify-between gap-2">
-              <h3 className="text-xs font-semibold uppercase tracking-wider text-[#A1A1AA]">
-                Verdict &amp; Analyst Reasoning
-              </h3>
+              <div className="flex items-center gap-2">
+                <h3 className="text-xs font-semibold uppercase tracking-wider text-[#A1A1AA]">
+                  Stage 2 AI Triage — Verdict &amp; Reasoning
+                </h3>
+                <span className="rounded-[2px] border border-indigo-500/30 bg-indigo-500/10 px-1.5 py-0.5 font-mono text-[10px] uppercase text-indigo-300">
+                  AI Narrative
+                </span>
+              </div>
               {triageResult && (
                 <span className="rounded-[2px] border border-zinc-800 bg-[#09090b] px-2 py-0.5 font-mono text-[11px] text-[#71717A]">
                   {triageResult.pipeline_mode}
@@ -906,19 +1137,24 @@ export function InvestigationViewTab({
                   <div>
                     <div className="text-[#71717A]">Reports</div>
                     <div className="mt-0.5 font-mono tabular-nums text-[#F4F4F5]">
-                      {intelMeta.reports}
+                      {provTotalReports !== null && provTotalReports !== undefined
+                        ? provTotalReports
+                        : intelMeta.reports}
                     </div>
                   </div>
                   <div>
                     <div className="text-[#71717A]">Country</div>
                     <div className="mt-0.5 font-mono text-[#F4F4F5]">
-                      {intelMeta.country}
+                      {provCountry || intelMeta.country}
                     </div>
                   </div>
                   <div>
                     <div className="text-[#71717A]">ISP</div>
-                    <div className="mt-0.5 truncate font-mono text-[#F4F4F5]" title={intelMeta.isp}>
-                      {intelMeta.isp}
+                    <div
+                      className="mt-0.5 truncate font-mono text-[#F4F4F5]"
+                      title={provIsp || intelMeta.isp}
+                    >
+                      {provIsp || intelMeta.isp}
                     </div>
                   </div>
                 </div>
@@ -931,6 +1167,142 @@ export function InvestigationViewTab({
                 {sip || "N/A"}) via AbuseIPDB / local intel.
               </p>
             )}
+          </div>
+
+          {/* Source Provenance & Raw API Proof Card */}
+          <div className="rounded-[3px] border border-zinc-800 bg-[#0f1115] p-5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <h3 className="text-xs font-semibold uppercase tracking-wider text-[#A1A1AA]">
+                  Source Provenance &amp; Raw API Proof
+                </h3>
+                <span className="rounded-[2px] border border-emerald-500/30 bg-emerald-500/10 px-1.5 py-0.5 font-mono text-[10px] uppercase text-emerald-300">
+                  External Raw Data
+                </span>
+              </div>
+              {isPublicRoutableIp && sip && (
+                <a
+                  href={`https://www.abuseipdb.com/check/${encodeURIComponent(sip)}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1 rounded-[2px] border border-zinc-700 bg-[#09090b] px-2 py-1 font-mono text-[11px] text-[#F4F4F5] hover:border-zinc-500 hover:bg-zinc-900"
+                >
+                  Verify on AbuseIPDB
+                  <ExternalLink className="h-3 w-3 text-[#A1A1AA]" />
+                </a>
+              )}
+            </div>
+
+            <dl className="mt-3 grid grid-cols-2 gap-x-4 gap-y-2 rounded-[2px] border border-zinc-800/80 bg-[#09090b] p-3 text-[11px]">
+              <div>
+                <dt className="text-[#71717A]">Feed Source</dt>
+                <dd className="mt-0.5 truncate font-mono text-[#F4F4F5]" title={provFeedName || "—"}>
+                  {provFeedName || (alert.is_demo ? "RFC 5737 Demo" : alert.is_live ? "Live Ingest" : "SecAlertBench")}
+                </dd>
+              </div>
+              <div>
+                <dt className="text-[#71717A]">Feed URL</dt>
+                <dd className="mt-0.5 truncate font-mono">
+                  {isSafeHttpsUrl && provFeedUrl ? (
+                    <a
+                      href={provFeedUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1 text-sky-400 hover:underline"
+                      title={provFeedUrl}
+                    >
+                      {provFeedUrl.replace(/^https:\/\//, "")}
+                      <ExternalLink className="h-2.5 w-2.5 shrink-0" />
+                    </a>
+                  ) : (
+                    <span className="text-[#71717A]">—</span>
+                  )}
+                </dd>
+              </div>
+              <div>
+                <dt className="text-[#71717A]">Fetched (UTC)</dt>
+                <dd className="mt-0.5 font-mono tabular-nums text-[#F4F4F5]">
+                  {provFetchedAt ? formatTimestamp(provFetchedAt) : "—"}
+                </dd>
+              </div>
+              <div>
+                <dt className="text-[#71717A]">Country / Reports</dt>
+                <dd className="mt-0.5 font-mono tabular-nums text-[#F4F4F5]">
+                  {isPublicRoutableIp
+                    ? `${provCountry || "—"} · ${provTotalReports ?? "—"} reports`
+                    : "N/A"}
+                </dd>
+              </div>
+              <div>
+                <dt className="text-[#71717A]">ISP</dt>
+                <dd className="mt-0.5 truncate font-mono text-[#F4F4F5]" title={provIsp || "—"}>
+                  {isPublicRoutableIp ? provIsp || "—" : "N/A"}
+                </dd>
+              </div>
+              <div>
+                <dt className="text-[#71717A]">Domain</dt>
+                <dd className="mt-0.5 truncate font-mono text-[#F4F4F5]" title={provDomain || "—"}>
+                  {isPublicRoutableIp ? provDomain || "—" : "N/A"}
+                </dd>
+              </div>
+              <div>
+                <dt className="text-[#71717A]">Usage Type</dt>
+                <dd className="mt-0.5 truncate font-mono text-[#F4F4F5]" title={provUsageType || "—"}>
+                  {isPublicRoutableIp ? provUsageType || "—" : "N/A"}
+                </dd>
+              </div>
+              <div>
+                <dt className="text-[#71717A]">Last Reported</dt>
+                <dd className="mt-0.5 font-mono tabular-nums text-[#F4F4F5]">
+                  {isPublicRoutableIp && provLastReported ? formatTimestamp(provLastReported) : "—"}
+                </dd>
+              </div>
+            </dl>
+
+            <div className="mt-3">
+              <div className="flex items-center justify-between gap-2">
+                <button
+                  type="button"
+                  onClick={() => setShowRawIntelJson((v) => !v)}
+                  className="inline-flex items-center gap-1.5 rounded-[2px] border border-zinc-800 bg-[#09090b] px-2.5 py-1 font-mono text-[11px] text-[#A1A1AA] hover:text-[#F4F4F5]"
+                >
+                  {showRawIntelJson ? (
+                    <ChevronDown className="h-3 w-3" />
+                  ) : (
+                    <ChevronRight className="h-3 w-3" />
+                  )}
+                  Raw API JSON
+                </button>
+                {rawIntelJson && (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      copyText("Raw API JSON", JSON.stringify(rawIntelJson, null, 2))
+                    }
+                    className="inline-flex items-center gap-1 rounded-[2px] border border-zinc-800 bg-[#09090b] px-2.5 py-1 text-[11px] text-[#A1A1AA] hover:text-[#F4F4F5]"
+                  >
+                    <Copy className="h-3 w-3" />
+                    Copy JSON
+                  </button>
+                )}
+              </div>
+
+              {showRawIntelJson && (
+                <div className="mt-2">
+                  {rawIntelJson ? (
+                    <pre className="max-h-[240px] overflow-auto rounded-[2px] border border-zinc-800/80 bg-[#09090b] p-3 font-mono text-[11px] leading-relaxed text-emerald-200/90">
+                      {JSON.stringify(rawIntelJson, null, 2)}
+                    </pre>
+                  ) : (
+                    <p className="rounded-[2px] border border-zinc-800/80 bg-[#09090b] p-3 font-mono text-[11px] text-[#71717A]">
+                      {isPublicRoutableIp
+                        ? "Legacy row: run scripts/backfill_intel_proof.py to populate sanitized Raw API JSON proof."
+                        : "No external AbuseIPDB API JSON for demo, local, or static benchmark alerts."}
+                    </p>
+                  )}
+                </div>
+              )}
+            </div>
           </div>
 
           {/* SOAR Playbook Actions */}
