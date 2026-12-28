@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import os
+import time
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Literal
@@ -153,15 +154,36 @@ def analyze_alert(
         from google.genai import types
 
         client = genai.Client(api_key=api_key)
-        response = client.models.generate_content(
-            model=GEMINI_MODEL,
-            contents=prompt,
-            config=types.GenerateContentConfig(
-                response_mime_type="application/json",
-                response_schema=_LLMAnalysisSchema,
-                temperature=0.1,
-            ),
-        )
+        retry_delays = (1.5, 3.0)
+        response = None
+        last_exc: Exception | None = None
+
+        for attempt in range(len(retry_delays) + 1):
+            try:
+                response = client.models.generate_content(
+                    model=GEMINI_MODEL,
+                    contents=prompt,
+                    config=types.GenerateContentConfig(
+                        response_mime_type="application/json",
+                        response_schema=_LLMAnalysisSchema,
+                        temperature=0.1,
+                    ),
+                )
+                break
+            except Exception as exc:  # noqa: BLE001
+                last_exc = exc
+                err_upper = str(exc).upper()
+                is_transient = any(
+                    token in err_upper
+                    for token in ("503", "UNAVAILABLE", "429", "RESOURCE_EXHAUSTED")
+                )
+                if is_transient and attempt < len(retry_delays):
+                    time.sleep(retry_delays[attempt])
+                    continue
+                raise
+
+        if response is None and last_exc is not None:
+            raise last_exc
 
         raw_text = response.text or ""
         parsed = _LLMAnalysisSchema.model_validate_json(raw_text)

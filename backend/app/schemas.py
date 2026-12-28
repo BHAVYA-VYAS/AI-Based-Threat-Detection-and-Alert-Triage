@@ -11,7 +11,11 @@ class AlertInput(BaseModel):
     """Normalized security alert payload submitted for 3-stage triage."""
 
     alert_id: str = Field(..., description="Unique alert identifier (e.g., from SecAlertBench).")
-    title: str = Field(..., description="Short alert title or rule name.")
+    title: str = Field(..., description="Original alert title or rule name.")
+    display_title: str | None = Field(
+        default=None,
+        description="Clean English display title for UI and SOAR notifications.",
+    )
     severity: Literal["low", "medium", "high", "critical"] = Field(
         default="medium",
         description="Initial SIEM/EDR severity classification.",
@@ -103,4 +107,7 @@ class SOARExecuteRequest(BaseModel):
     sip: str | None = None
     title: str | None = None
     verdict: str | None = None
+    stage1_score: float | None = None
+    confidence: float | None = None
+    threat_intel: dict[str, Any] | None = None
     details: str | None = None

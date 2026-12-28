@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import hmac
 import json
+import logging
 import os
 from datetime import datetime, timezone
 from functools import lru_cache
@@ -10,7 +12,7 @@ from pathlib import Path
 from typing import Any, Literal
 
 from dotenv import load_dotenv
-from fastapi import Body, FastAPI, Query
+from fastapi import Body, FastAPI, Header, HTTPException, Query
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.enrichment.threat_intel import enrich_ip, extract_source_ip
@@ -23,10 +25,17 @@ from app.ml.classifier import (
 )
 from app.schemas import AlertInput, SOARExecuteRequest, TriageResponse
 from app.soar.actions import execute_soar_action, get_audit_logs, get_blocklist
+from app.utils.labels import get_english_display_title
 from app.verifier.evidence_verifier import verify_and_gate
 
 BACKEND_ENV_PATH = Path(__file__).resolve().parent.parent / ".env"
 load_dotenv(dotenv_path=BACKEND_ENV_PATH)
+
+logger = logging.getLogger("secalertbench.api")
+if not os.getenv("INGEST_API_KEY", "").strip():
+    logger.warning(
+        "INGEST_API_KEY is not set; POST /api/ingest is running without authentication (local dev mode)."
+    )
 
 REPO_ROOT = Path(__file__).resolve().parent.parent.parent
 DATASET_PATH = (
@@ -110,11 +119,13 @@ def _record_to_alert_input(
         if attack_type
         else f"SecAlertBench Event #{idx + 1}"
     )
+    display_title = get_english_display_title(record, fallback_index=idx)
     source = str(record.get("proto") or "http").upper()
 
     return AlertInput(
         alert_id=alert_id_override or f"SAB-{idx + 1:04d}",
         title=title[:140],
+        display_title=display_title,
         severity=_infer_severity(record),
         source=source,
         timestamp=datetime.now(timezone.utc).isoformat() if is_live else None,
@@ -247,8 +258,14 @@ def triage_alert(alert: AlertInput) -> TriageResponse:
 def ingest_alert(
     body: dict[str, Any] = Body(...),
     auto_triage: bool = Query(default=True),
+    x_api_key: str | None = Header(default=None, alias="X-API-Key"),
 ) -> dict[str, Any]:
     """Ingest a live alert JSON payload, prepend to the queue, and optionally auto-triage."""
+    expected_key = os.getenv("INGEST_API_KEY", "").strip()
+    if expected_key:
+        if not x_api_key or not hmac.compare_digest(x_api_key, expected_key):
+            raise HTTPException(status_code=401, detail="Unauthorized: invalid or missing X-API-Key")
+
     global _LIVE_COUNTER
     _LIVE_COUNTER += 1
 
@@ -281,10 +298,13 @@ def ingest_alert(
                 action="send_webhook",
                 alert_id=alert.alert_id,
                 sip=extract_source_ip(alert.raw_payload),
-                title=alert.title,
+                title=alert.display_title or alert.title,
                 verdict=triage_result.verdict,
                 details=triage_result.explanation,
                 triggered_by="auto_ingest",
+                stage1_score=triage_result.stage1_score,
+                confidence=triage_result.confidence,
+                threat_intel=triage_result.threat_intel,
             )
 
     return {
@@ -306,6 +326,9 @@ def soar_execute(req: SOARExecuteRequest) -> dict[str, Any]:
         verdict=req.verdict,
         details=req.details,
         triggered_by="analyst_ui",
+        stage1_score=req.stage1_score,
+        confidence=req.confidence,
+        threat_intel=req.threat_intel,
     )
     return {"status": "ok", "audit_entry": entry}
 

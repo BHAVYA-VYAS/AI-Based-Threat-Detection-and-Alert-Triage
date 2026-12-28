@@ -13,6 +13,7 @@ export type Verdict =
 export interface AlertInput {
   alert_id: string;
   title: string;
+  display_title?: string | null;
   severity: Severity;
   source: string;
   timestamp?: string;
@@ -180,6 +181,9 @@ export async function executeSoarAction(payload: {
   sip?: string;
   title?: string;
   verdict?: string;
+  stage1_score?: number;
+  confidence?: number;
+  threat_intel?: ThreatIntel | null;
   details?: string;
 }): Promise<{ status: string; audit_entry: SOARAuditEntry }> {
   const res = await fetch(`${API_BASE_URL}/api/soar/execute`, {

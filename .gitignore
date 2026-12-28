@@ -26,6 +26,7 @@ yarn-error.log*
 
 # Dataset (kept local only — see data/README.md)
 data/SecAlertBench/
+data/honeypot_events.jsonl
 *.parquet
 *.jsonl
 

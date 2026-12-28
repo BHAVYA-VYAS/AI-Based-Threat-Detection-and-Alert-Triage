@@ -8,12 +8,16 @@ const config: Config = {
   ],
   theme: {
     extend: {
+      fontFamily: {
+        sans: ["var(--font-inter)", "system-ui", "sans-serif"],
+        mono: ["var(--font-jetbrains-mono)", "ui-monospace", "monospace"],
+      },
       colors: {
-        surface: {
-          950: "#090d16",
-          900: "#0f1623",
-          800: "#172033",
-          700: "#243049",
+        obsidian: {
+          canvas: "#09090B",
+          card: "#0F0F12",
+          hover: "#141418",
+          inset: "#0B0B0D",
         },
       },
     },
@@ -22,4 +26,3 @@ const config: Config = {
 };
 
 export default config;
-

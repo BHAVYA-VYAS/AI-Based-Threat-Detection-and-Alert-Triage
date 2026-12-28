@@ -1,4 +1,4 @@
-"""SOAR response engine: block_ip, send_webhook, escalate_ticket + audit logging."""
+"""SOAR response engine: block_ip, send_webhook (with Discord embeds), escalate_ticket."""
 
 from __future__ import annotations
 
@@ -55,6 +55,77 @@ def get_blocklist() -> list[dict[str, Any]]:
     return _read_json_list(BLOCKLIST_PATH)
 
 
+def _is_discord_webhook(url: str) -> bool:
+    lower = url.lower()
+    return "discord.com/api/webhooks/" in lower or "discordapp.com/api/webhooks/" in lower
+
+
+def _build_discord_payload(
+    *,
+    alert_id: str,
+    title: str,
+    verdict: str,
+    sip: str,
+    stage1_score: float | None,
+    confidence: float | None,
+    threat_intel: dict[str, Any] | None,
+    triggered_by: str,
+    details: str | None,
+) -> dict[str, Any]:
+    """Build a color-coded Discord embed card for SOC notifications."""
+    if verdict == "true_positive":
+        color = 0xEF4444  # Red
+    elif verdict in ("human_escalation", "needs_human_review"):
+        color = 0xF59E0B  # Amber
+    else:
+        color = 0x38BDF8  # Blue
+
+    score_parts: list[str] = []
+    if stage1_score is not None:
+        score_parts.append(f"Stage 1: {stage1_score:.1%}")
+    if confidence is not None:
+        score_parts.append(f"Conf: {confidence:.0%}")
+    score_text = " | ".join(score_parts) or "N/A"
+
+    intel_text = "N/A"
+    if threat_intel:
+        abuse_score = threat_intel.get("abuse_confidence_score", 0)
+        intel_source = threat_intel.get("source", "local_intel")
+        summary = str(threat_intel.get("summary") or "").strip()
+        intel_text = f"Score {abuse_score}/100 ({intel_source})"
+        if summary:
+            intel_text = f"{intel_text}\n{summary[:180]}"
+
+    trigger_label = (
+        "Auto-triggered on verified True Positive (LIVE ingest)"
+        if triggered_by == "auto_ingest"
+        else f"Triggered manually ({triggered_by})"
+    )
+
+    fields = [
+        {"name": "Alert ID", "value": f"`{alert_id}`", "inline": True},
+        {"name": "Verdict", "value": f"`{verdict.upper()}`", "inline": True},
+        {"name": "Scores", "value": score_text, "inline": True},
+        {"name": "Source IP", "value": f"`{sip}`", "inline": True},
+        {"name": "Threat Intel", "value": intel_text, "inline": False},
+        {"name": "Trigger", "value": trigger_label, "inline": False},
+    ]
+
+    embed: dict[str, Any] = {
+        "title": title[:256],
+        "description": (details or "Evidence-grounded 3-stage SOC alert triage.")[:400],
+        "color": color,
+        "fields": fields,
+        "timestamp": datetime.now(timezone.utc).isoformat(),
+        "footer": {"text": "SecAlertBench 3-Stage SOC Triage"},
+    }
+
+    return {
+        "content": f"SOC Alert `{alert_id}` — **{verdict.upper()}**: {title}",
+        "embeds": [embed],
+    }
+
+
 def execute_soar_action(
     action: SOARActionType,
     alert_id: str,
@@ -63,9 +134,13 @@ def execute_soar_action(
     verdict: str | None = None,
     details: str | None = None,
     triggered_by: str = "analyst",
+    stage1_score: float | None = None,
+    confidence: float | None = None,
+    threat_intel: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     """Execute a SOAR response action and record it in audit_log.json."""
     now = datetime.now(timezone.utc).isoformat()
+    display_name = title or alert_id
 
     if action == "block_ip":
         target_ip = (sip or "").strip() or "unknown"
@@ -104,13 +179,35 @@ def execute_soar_action(
     if action == "send_webhook":
         load_dotenv(dotenv_path=BACKEND_ENV_PATH)
         webhook_url = os.getenv("SOAR_WEBHOOK_URL", "").strip()
-        payload = {
-            "content": f"[SOC Alert] {alert_id} | {verdict or 'triaged'} | {title or 'Security Alert'} (sip={sip or 'N/A'})",
-            "alert_id": alert_id,
-            "verdict": verdict,
-            "sip": sip,
-            "details": details,
-        }
+        verdict_label = verdict or "triaged"
+        sip_label = sip or "N/A"
+        plain_summary = f"[SOC Alert] {alert_id} | {verdict_label} | {display_name} (sip={sip_label})"
+
+        if webhook_url and _is_discord_webhook(webhook_url):
+            payload: dict[str, Any] = _build_discord_payload(
+                alert_id=alert_id,
+                title=display_name,
+                verdict=verdict_label,
+                sip=sip_label,
+                stage1_score=stage1_score,
+                confidence=confidence,
+                threat_intel=threat_intel,
+                triggered_by=triggered_by,
+                details=details,
+            )
+        else:
+            payload = {
+                "content": plain_summary,
+                "alert_id": alert_id,
+                "title": display_name,
+                "verdict": verdict_label,
+                "sip": sip_label,
+                "stage1_score": stage1_score,
+                "confidence": confidence,
+                "threat_intel": threat_intel,
+                "triggered_by": triggered_by,
+                "details": details,
+            }
 
         if webhook_url:
             try:
@@ -123,7 +220,7 @@ def execute_soar_action(
                         "action": "send_webhook",
                         "status": "sent",
                         "alert_id": alert_id,
-                        "target": "SOAR_WEBHOOK_URL",
+                        "target": "discord_webhook" if _is_discord_webhook(webhook_url) else "SOAR_WEBHOOK_URL",
                         "triggered_by": triggered_by,
                         "message": f"Webhook delivered (HTTP {resp.status_code}).",
                     }
@@ -149,7 +246,7 @@ def execute_soar_action(
                 "alert_id": alert_id,
                 "target": "dry_run_console",
                 "triggered_by": triggered_by,
-                "message": f"Dry-run webhook logged (SOAR_WEBHOOK_URL not set): {payload['content']}",
+                "message": f"Dry-run webhook logged (SOAR_WEBHOOK_URL not set): {plain_summary}",
             }
         )
 
@@ -163,7 +260,6 @@ def execute_soar_action(
             "alert_id": alert_id,
             "target": ticket_id,
             "triggered_by": triggered_by,
-            "message": f"Created SOC incident ticket {ticket_id} for '{title or alert_id}' (verdict={verdict or 'pending'}).",
+            "message": f"Created SOC incident ticket {ticket_id} for '{display_name}' (verdict={verdict or 'pending'}).",
         }
     )
-
