@@ -27,6 +27,7 @@ yarn-error.log*
 # Dataset & local SQLite DB (kept local only — see data/README.md)
 data/SecAlertBench/
 data/honeypot_events.jsonl
+data/threat_feed_state.json
 data/*.db
 *.parquet
 *.jsonl

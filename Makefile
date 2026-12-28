@@ -1,4 +1,4 @@
-.PHONY: dev-backend dev-frontend sensor simulate check docker-up docker-down clean-temp
+.PHONY: dev-backend dev-frontend sensor simulate feed-dry-run feed-once feed-global check docker-up docker-down clean-temp
 
 PYTHON := $(shell if [ -x backend/.venv/bin/python ]; then echo backend/.venv/bin/python; else echo python3; fi)
 UVICORN := $(shell if [ -x backend/.venv/bin/uvicorn ]; then echo backend/.venv/bin/uvicorn; else echo uvicorn; fi)
@@ -14,6 +14,15 @@ sensor:
 
 simulate:
 	$(PYTHON) scripts/simulate_live_attack.py --count 4 --interval 3.0
+
+feed-dry-run:
+	$(PYTHON) scripts/threat_feed_poller.py --ip-feed-url https://feodotracker.abuse.ch/downloads/ipblocklist_recommended.txt --feed-name feodo-tracker --dry-run --limit 3
+
+feed-once:
+	$(PYTHON) scripts/threat_feed_poller.py --ip-feed-url https://feodotracker.abuse.ch/downloads/ipblocklist_recommended.txt --feed-name feodo-tracker --once --limit 5
+
+feed-global:
+	$(PYTHON) scripts/threat_feed_poller.py --global-bundle --once --limit 10
 
 check:
 	$(PYTHON) -m py_compile $$(find backend/app scripts -name '*.py')

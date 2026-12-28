@@ -120,6 +120,26 @@ make sensor
 curl -i "http://127.0.0.1:8080/wp-login.php?id=1%20UNION%20SELECT%201,2" -H "User-Agent: sqlmap/1.7"
 ```
 
+### 4. Passive Threat-Feed Poller (Path 3)
+
+Pull real public malicious IOCs (without scanning or connecting to them) and deduplicate via `data/threat_feed_state.json`:
+
+```bash
+# Always test with --dry-run first (no POSTs, no state file writes)
+make feed-dry-run
+
+# Ingest up to 5 new indicators into POST /api/ingest
+make feed-once
+
+# Poll diverse multi-source global feeds round-robin (10 indicators)
+make feed-global
+```
+
+- **Note on public feeds**: Public blocklist URLs and availability can change over time; always verify with `--dry-run` (`python3 scripts/threat_feed_poller.py --global-bundle --dry-run --limit 10`) before scheduling.
+
+- **How it differs from HTTP honeypot captures**: Passive feeds supply real public attacker IPs and AbuseIPDB enrichment, but do **not** contain raw HTTP request payloads—fields like `uri` and `req_header` carry transparent `[passive-threat-feed]` metadata labels instead of fabricated exploit strings.
+- **Tip**: Keep Discord SOAR in `DRY RUN` mode in `/console` (`Policy & Memory`) during initial feed testing.
+
 ---
 
 ## API Reference (`backend/app/main.py`)
