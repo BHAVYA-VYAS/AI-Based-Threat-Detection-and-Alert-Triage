@@ -1,0 +1,44 @@
+services:
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    ports:
+      - "127.0.0.1:8000:8000"
+    env_file:
+      - ./backend/.env
+    volumes:
+      - ./data:/app/data
+    restart: unless-stopped
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+      args:
+        NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-http://localhost:8000}
+    ports:
+      - "127.0.0.1:3000:3000"
+    env_file:
+      - ./frontend/.env.local
+    depends_on:
+      - backend
+    restart: unless-stopped
+
+  honeypot:
+    profiles: ["honeypot"]
+    build:
+      context: .
+      dockerfile: scripts/honeypot.Dockerfile
+    ports:
+      - "127.0.0.1:8080:8080"
+    environment:
+      INGEST_API_KEY: ${INGEST_API_KEY:-}
+    command:
+      - "--ingest-url"
+      - "http://backend:8000/api/ingest"
+      - "--only-suspicious"
+    depends_on:
+      - backend
+    restart: unless-stopped
+

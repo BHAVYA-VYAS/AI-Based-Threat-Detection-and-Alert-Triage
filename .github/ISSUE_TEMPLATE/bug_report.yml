@@ -1,0 +1,28 @@
+name: Bug Report
+description: Report a bug in SecAlertBench backend, frontend, or honeypot sensor
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: textarea
+    id: description
+    attributes:
+      label: Description
+      description: Clear description of the bug and expected behavior.
+    validations:
+      required: true
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: Steps to Reproduce
+      placeholder: |
+        1. Start backend (`make dev-backend`)
+        2. Open `/console`
+        3. ...
+    validations:
+      required: true
+  - type: input
+    id: component
+    attributes:
+      label: Component
+      placeholder: "backend / frontend / honeypot sensor"
+

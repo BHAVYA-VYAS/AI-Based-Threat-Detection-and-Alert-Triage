@@ -24,9 +24,10 @@ yarn-error.log*
 .env.local
 .env.*.local
 
-# Dataset (kept local only — see data/README.md)
+# Dataset & local SQLite DB (kept local only — see data/README.md)
 data/SecAlertBench/
 data/honeypot_events.jsonl
+data/*.db
 *.parquet
 *.jsonl
 

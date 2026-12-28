@@ -4,12 +4,16 @@ import { useEffect, useState } from "react";
 import {
   AlertTriangle,
   Bell,
+  Bot,
   Check,
   CheckCircle2,
   Copy,
+  Download,
+  FileCode2,
   FileWarning,
   Loader2,
   Play,
+  Send,
   ShieldBan,
   ShieldCheck,
   Ticket,
@@ -17,22 +21,41 @@ import {
 import { toast } from "sonner";
 
 import {
+  askCopilot,
   executeSoarAction,
+  fetchCopilotHistory,
   fetchSoarLogs,
+  updateAlertReview,
   type AlertInput,
+  type AnalystFeedback,
+  type CopilotMessage,
+  type ReviewStatus,
   type SOARActionType,
   type SOARAuditEntry,
+  type SocPolicies,
   type TriageResponse,
   type Verdict,
 } from "@/lib/api";
-import { cn, formatTimestamp } from "@/lib/utils";
+import {
+  downloadMarkdownFile,
+  generateAlertForensicMarkdown,
+  generateDefenseRules,
+} from "@/lib/defenseRules";
+import { cn, formatTimestamp, getSlaStatus, toOcsfFinding } from "@/lib/utils";
 
 interface InvestigationViewTabProps {
   alert: AlertInput;
   triageResult: TriageResponse | null;
   loading: boolean;
   error: string | null;
+  policies?: SocPolicies;
   onRunTriage: (alert: AlertInput) => void;
+  onAlertReviewUpdated?: (
+    alertId: string,
+    review_status: ReviewStatus,
+    analyst_feedback: AnalystFeedback | null,
+    reviewed_at: string | null
+  ) => void;
 }
 
 const VERDICT_META: Record<
@@ -94,12 +117,29 @@ export function InvestigationViewTab({
   triageResult,
   loading,
   error,
+  policies,
   onRunTriage,
+  onAlertReviewUpdated,
 }: InvestigationViewTabProps) {
   const [soarBusy, setSoarBusy] = useState<SOARActionType | null>(null);
   const [soarLogs, setSoarLogs] = useState<SOARAuditEntry[]>([]);
-  const [telemetryMode, setTelemetryMode] = useState<"structured" | "raw">("structured");
+  const [manualSoarMs, setManualSoarMs] = useState<number | null>(null);
+  const [telemetryMode, setTelemetryMode] = useState<"structured" | "raw" | "ocsf">(
+    "structured"
+  );
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
+  const [reviewBusy, setReviewBusy] = useState(false);
+
+  const [copilotHistory, setCopilotHistory] = useState<CopilotMessage[]>([]);
+  const [copilotInput, setCopilotInput] = useState("");
+  const [copilotBusy, setCopilotBusy] = useState(false);
+
+  const [showDefenseRules, setShowDefenseRules] = useState(false);
+  const [defenseTab, setDefenseTab] = useState<"nginx" | "modsecurity" | "sigma">("nginx");
+
+  const reviewStatus: ReviewStatus = alert.review_status || "open";
+  const analystFeedback: AnalystFeedback | null = alert.analyst_feedback ?? null;
+  const sla = getSlaStatus(alert.severity, alert.timestamp, reviewStatus);
 
   const sip =
     triageResult?.threat_intel?.ip ||
@@ -107,12 +147,32 @@ export function InvestigationViewTab({
     undefined;
 
   useEffect(() => {
+    setManualSoarMs(null);
     fetchSoarLogs(8)
       .then((res) => setSoarLogs(res.logs))
       .catch(() => {
         // Backend offline
       });
-  }, [triageResult?.alert_id]);
+    fetchCopilotHistory(alert.alert_id)
+      .then((msgs) => setCopilotHistory(msgs))
+      .catch(() => setCopilotHistory([]));
+  }, [alert.alert_id, triageResult?.alert_id]);
+
+  async function handleAskCopilot(e: React.FormEvent) {
+    e.preventDefault();
+    const q = copilotInput.trim();
+    if (!q || copilotBusy) return;
+    setCopilotBusy(true);
+    try {
+      const res = await askCopilot(alert.alert_id, q);
+      setCopilotHistory((prev) => [...prev, res.user, res.assistant]);
+      setCopilotInput("");
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Copilot request failed");
+    } finally {
+      setCopilotBusy(false);
+    }
+  }
 
   function copyText(label: string, value: string) {
     void navigator.clipboard?.writeText(value);
@@ -122,6 +182,13 @@ export function InvestigationViewTab({
   }
 
   async function handleSoar(action: SOARActionType) {
+    if (
+      action === "block_ip" &&
+      policies?.require_approval_block_ip === "true" &&
+      !window.confirm(`Confirm firewall block for source IP ${sip || "unknown"}?`)
+    ) {
+      return;
+    }
     setSoarBusy(action);
     try {
       const res = await executeSoarAction({
@@ -135,6 +202,9 @@ export function InvestigationViewTab({
         threat_intel: triageResult?.threat_intel,
         details: triageResult?.explanation,
       });
+      if (typeof res.duration_ms === "number") {
+        setManualSoarMs(res.duration_ms);
+      }
       toast.success(res.audit_entry.message);
       const updated = await fetchSoarLogs(8);
       setSoarLogs(updated.logs);
@@ -142,6 +212,29 @@ export function InvestigationViewTab({
       toast.error(err instanceof Error ? err.message : "SOAR action failed.");
     } finally {
       setSoarBusy(null);
+    }
+  }
+
+  async function handleReviewUpdate(payload: {
+    review_status?: ReviewStatus;
+    analyst_feedback?: AnalystFeedback;
+  }) {
+    setReviewBusy(true);
+    try {
+      const updated = await updateAlertReview(alert.alert_id, payload);
+      onAlertReviewUpdated?.(
+        alert.alert_id,
+        updated.review_status,
+        updated.analyst_feedback,
+        updated.reviewed_at
+      );
+      toast.success(
+        `Case ${alert.alert_id} updated (${updated.review_status.replace("_", " ")})`
+      );
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Failed to update case.");
+    } finally {
+      setReviewBusy(false);
     }
   }
 
@@ -214,11 +307,17 @@ export function InvestigationViewTab({
         <div className="space-y-1.5">
           <div className="flex flex-wrap items-center gap-2 text-xs text-[#A1A1AA]">
             <span className="font-mono font-medium text-[#F4F4F5]">{alert.alert_id}</span>
-            {alert.is_live && (
-              <span className="inline-flex items-center gap-1 rounded-full border border-rose-500/40 bg-rose-500/15 px-2 py-0.5 text-[10px] font-semibold uppercase text-rose-300">
-                <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-rose-400" />
-                LIVE
+            {alert.is_demo ? (
+              <span className="inline-flex items-center rounded-full border border-indigo-500/40 bg-indigo-500/15 px-2 py-0.5 text-[10px] font-semibold uppercase text-indigo-300">
+                DEMO
               </span>
+            ) : (
+              alert.is_live && (
+                <span className="inline-flex items-center gap-1 rounded-full border border-rose-500/40 bg-rose-500/15 px-2 py-0.5 text-[10px] font-semibold uppercase text-rose-300">
+                  <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-rose-400" />
+                  LIVE
+                </span>
+              )
             )}
             <span className="text-[#71717A]">•</span>
             <span className="font-mono text-[#A1A1AA]">{alert.source}</span>
@@ -234,26 +333,127 @@ export function InvestigationViewTab({
           <h2 className="text-lg font-semibold tracking-tight text-[#F4F4F5]">
             {alert.display_title || alert.title}
           </h2>
+          {alert.mitre_techniques && alert.mitre_techniques.length > 0 && (
+            <div className="flex flex-wrap gap-1.5 pt-0.5">
+              {alert.mitre_techniques.map((m) => (
+                <span
+                  key={m.technique_id}
+                  className="rounded border border-indigo-500/30 bg-indigo-500/10 px-2 py-0.5 font-mono text-[10px] text-indigo-200"
+                >
+                  {m.technique_id} • {m.technique_name}
+                </span>
+              ))}
+            </div>
+          )}
+          <div className="flex flex-wrap items-center gap-2 pt-1">
+            <span
+              className={cn(
+                "rounded border px-2 py-0.5 font-mono text-[11px] tabular-nums",
+                sla.tone === "breach" &&
+                  "border-rose-500/40 bg-rose-500/15 text-rose-300",
+                sla.tone === "warn" &&
+                  "border-amber-500/40 bg-amber-500/15 text-amber-300",
+                sla.tone === "closed" &&
+                  "border-emerald-500/30 bg-emerald-500/10 text-emerald-300",
+                sla.tone === "ok" &&
+                  "border-white/[0.08] bg-[#0B0B0D] text-[#A1A1AA]"
+              )}
+            >
+              {sla.label}
+            </span>
+
+            <select
+              aria-label="Case status"
+              disabled={reviewBusy}
+              value={reviewStatus}
+              onChange={(e) =>
+                void handleReviewUpdate({
+                  review_status: e.target.value as ReviewStatus,
+                })
+              }
+              className="rounded-lg border border-white/[0.1] bg-[#0B0B0D] px-2.5 py-1 text-xs text-[#F4F4F5] focus:border-indigo-500/50 focus:outline-none"
+            >
+              <option value="open">Open</option>
+              <option value="investigating">Investigating</option>
+              <option value="contained">Contained</option>
+              <option value="resolved">Resolved</option>
+              <option value="false_positive">False Positive</option>
+            </select>
+
+            <button
+              type="button"
+              disabled={reviewBusy}
+              onClick={() =>
+                void handleReviewUpdate({
+                  analyst_feedback: "confirmed_tp",
+                  review_status: reviewStatus === "open" ? "investigating" : reviewStatus,
+                })
+              }
+              className={cn(
+                "rounded-lg border px-2.5 py-1 text-xs font-medium transition-colors duration-150",
+                analystFeedback === "confirmed_tp"
+                  ? "border-rose-500/50 bg-rose-500/20 text-rose-200"
+                  : "border-white/[0.08] bg-[#0B0B0D] text-[#A1A1AA] hover:text-[#F4F4F5]"
+              )}
+            >
+              Confirm TP
+            </button>
+
+            <button
+              type="button"
+              disabled={reviewBusy}
+              onClick={() =>
+                void handleReviewUpdate({
+                  analyst_feedback: "overridden_fp",
+                  review_status: "false_positive",
+                })
+              }
+              className={cn(
+                "rounded-lg border px-2.5 py-1 text-xs font-medium transition-colors duration-150",
+                analystFeedback === "overridden_fp"
+                  ? "border-emerald-500/50 bg-emerald-500/20 text-emerald-200"
+                  : "border-white/[0.08] bg-[#0B0B0D] text-[#A1A1AA] hover:text-[#F4F4F5]"
+              )}
+            >
+              Override FP
+            </button>
+          </div>
         </div>
 
-        <button
-          type="button"
-          disabled={loading}
-          onClick={() => onRunTriage(alert)}
-          className="inline-flex items-center gap-2 rounded-lg bg-[#F4F4F5] px-4 py-2 text-xs font-semibold text-[#09090B] transition-all duration-150 hover:bg-white disabled:cursor-not-allowed disabled:opacity-60"
-        >
-          {loading ? (
-            <>
-              <Loader2 className="h-3.5 w-3.5 animate-spin" />
-              Running Pipeline...
-            </>
-          ) : (
-            <>
-              <Play className="h-3.5 w-3.5 fill-current" />
-              Run Triage
-            </>
-          )}
-        </button>
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() =>
+              downloadMarkdownFile(
+                `${alert.alert_id}-forensic-report.md`,
+                generateAlertForensicMarkdown(alert, triageResult)
+              )
+            }
+            className="inline-flex items-center gap-1.5 rounded-lg border border-white/[0.1] bg-[#0B0B0D] px-3 py-2 text-xs font-medium text-[#F4F4F5] hover:border-indigo-500/40"
+          >
+            <Download className="h-3.5 w-3.5" />
+            Export .md
+          </button>
+
+          <button
+            type="button"
+            disabled={loading}
+            onClick={() => onRunTriage(alert)}
+            className="inline-flex items-center gap-2 rounded-lg bg-[#F4F4F5] px-4 py-2 text-xs font-semibold text-[#09090B] transition-all duration-150 hover:bg-white disabled:cursor-not-allowed disabled:opacity-60"
+          >
+            {loading ? (
+              <>
+                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                Running Pipeline...
+              </>
+            ) : (
+              <>
+                <Play className="h-3.5 w-3.5 fill-current" />
+                Run Triage
+              </>
+            )}
+          </button>
+        </div>
       </div>
 
       {/* 4-Step Pipeline Stepper Bar */}
@@ -296,6 +496,34 @@ export function InvestigationViewTab({
             </div>
           ))}
         </div>
+
+        {/* Per-Stage Execution Trace Bar */}
+        {triageResult?.stage_timings && (
+          <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-white/[0.06] pt-2.5 font-mono text-[11px] tabular-nums text-[#A1A1AA]">
+            <span className="text-[#71717A]">Trace:</span>
+            <span className="rounded border border-white/[0.06] bg-[#0B0B0D] px-2 py-0.5">
+              XGBoost {triageResult.stage_timings.stage1_ms.toFixed(1)}ms
+            </span>
+            <span className="rounded border border-white/[0.06] bg-[#0B0B0D] px-2 py-0.5">
+              AbuseIPDB {triageResult.stage_timings.intel_ms.toFixed(1)}ms
+            </span>
+            <span className="rounded border border-white/[0.06] bg-[#0B0B0D] px-2 py-0.5">
+              Gemini {triageResult.stage_timings.llm_ms.toFixed(0)}ms
+            </span>
+            <span className="rounded border border-white/[0.06] bg-[#0B0B0D] px-2 py-0.5">
+              Verifier {triageResult.stage_timings.verifier_ms.toFixed(1)}ms
+            </span>
+            {(manualSoarMs !== null || triageResult.stage_timings.soar_ms > 0) && (
+              <span className="rounded border border-white/[0.06] bg-[#0B0B0D] px-2 py-0.5">
+                SOAR / Discord{" "}
+                {(manualSoarMs ?? triageResult.stage_timings.soar_ms).toFixed(0)}ms
+              </span>
+            )}
+            <span className="ml-auto text-[#F4F4F5]">
+              Total {triageResult.stage_timings.total_ms.toFixed(0)}ms
+            </span>
+          </div>
+        )}
       </div>
 
       {error && (
@@ -393,9 +621,23 @@ export function InvestigationViewTab({
           {/* Cited Evidence Grid */}
           {triageResult && (
             <div className="rounded-xl border border-white/[0.08] bg-[#0F0F12] p-5">
-              <h3 className="text-xs font-semibold uppercase tracking-wider text-[#A1A1AA]">
-                Cited Evidence ({triageResult.cited_evidence.length})
-              </h3>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h3 className="text-xs font-semibold uppercase tracking-wider text-[#A1A1AA]">
+                  Cited Evidence ({triageResult.cited_evidence.length})
+                </h3>
+                {(triageResult.verdict === "true_positive" ||
+                  alert.severity === "critical" ||
+                  alert.severity === "high") && (
+                  <button
+                    type="button"
+                    onClick={() => setShowDefenseRules((v) => !v)}
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-indigo-500/35 bg-indigo-500/10 px-2.5 py-1 text-[11px] font-medium text-indigo-200 hover:bg-indigo-500/20"
+                  >
+                    <FileCode2 className="h-3.5 w-3.5" />
+                    {showDefenseRules ? "Hide Defense Rules" : "Generate Defense Rule"}
+                  </button>
+                )}
+              </div>
               <div className="mt-3 grid gap-2.5 sm:grid-cols-2">
                 {triageResult.cited_evidence.map((item, idx) => (
                   <div
@@ -443,6 +685,52 @@ export function InvestigationViewTab({
             </div>
           )}
 
+          {/* One-Click Defense Rule Snippets */}
+          {showDefenseRules && (
+            <div className="rounded-xl border border-white/[0.08] bg-[#0F0F12] p-5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h3 className="text-xs font-semibold uppercase tracking-wider text-[#A1A1AA]">
+                  Inert Defense Rule Snippets
+                </h3>
+                <div className="inline-flex rounded-lg border border-white/[0.08] bg-[#0B0B0D] p-0.5 text-[11px]">
+                  {(["nginx", "modsecurity", "sigma"] as const).map((tab) => (
+                    <button
+                      key={tab}
+                      type="button"
+                      onClick={() => setDefenseTab(tab)}
+                      className={cn(
+                        "rounded-md px-2.5 py-1 font-medium capitalize",
+                        defenseTab === tab
+                          ? "bg-white/[0.1] text-[#F4F4F5]"
+                          : "text-[#71717A] hover:text-[#A1A1AA]"
+                      )}
+                    >
+                      {tab}
+                    </button>
+                  ))}
+                </div>
+              </div>
+              <pre className="mt-3 overflow-x-auto rounded-lg border border-white/[0.06] bg-[#0B0B0D] p-3.5 font-mono text-[11px] text-emerald-200/90">
+                {generateDefenseRules(alert)[defenseTab]}
+              </pre>
+              <div className="mt-2 flex justify-end">
+                <button
+                  type="button"
+                  onClick={() =>
+                    copyText(
+                      `${defenseTab} rule`,
+                      generateDefenseRules(alert)[defenseTab]
+                    )
+                  }
+                  className="inline-flex items-center gap-1 rounded-lg border border-white/[0.08] bg-[#0B0B0D] px-2.5 py-1 text-[11px] text-[#A1A1AA] hover:text-[#F4F4F5]"
+                >
+                  <Copy className="h-3 w-3" />
+                  Copy Rule
+                </button>
+              </div>
+            </div>
+          )}
+
           {/* Raw Telemetry Inspector */}
           <div className="rounded-xl border border-white/[0.08] bg-[#0F0F12] p-5">
             <div className="flex flex-wrap items-center justify-between gap-2">
@@ -475,16 +763,37 @@ export function InvestigationViewTab({
                   >
                     Raw JSON
                   </button>
+                  <button
+                    type="button"
+                    onClick={() => setTelemetryMode("ocsf")}
+                    className={cn(
+                      "rounded-md px-2.5 py-1 font-medium transition-colors duration-150",
+                      telemetryMode === "ocsf"
+                        ? "bg-white/[0.1] text-[#F4F4F5]"
+                        : "text-[#71717A] hover:text-[#A1A1AA]"
+                    )}
+                  >
+                    OCSF JSON
+                  </button>
                 </div>
                 <button
                   type="button"
                   onClick={() =>
-                    copyText("JSON", JSON.stringify(alert.raw_payload, null, 2))
+                    copyText(
+                      telemetryMode === "ocsf" ? "OCSF JSON" : "JSON",
+                      JSON.stringify(
+                        telemetryMode === "ocsf"
+                          ? toOcsfFinding(alert, triageResult)
+                          : alert.raw_payload,
+                        null,
+                        2
+                      )
+                    )
                   }
                   className="inline-flex items-center gap-1 rounded-lg border border-white/[0.08] bg-[#0B0B0D] px-2.5 py-1 text-[11px] text-[#A1A1AA] hover:text-[#F4F4F5]"
                 >
                   <Copy className="h-3 w-3" />
-                  Copy JSON
+                  Copy {telemetryMode === "ocsf" ? "OCSF" : "JSON"}
                 </button>
               </div>
             </div>
@@ -510,6 +819,10 @@ export function InvestigationViewTab({
                   );
                 })}
               </dl>
+            ) : telemetryMode === "ocsf" ? (
+              <pre className="mt-3 max-h-[380px] overflow-auto rounded-lg border border-white/[0.06] bg-[#0B0B0D] p-3.5 font-mono text-[11px] leading-relaxed text-emerald-200/90">
+                {JSON.stringify(toOcsfFinding(alert, triageResult), null, 2)}
+              </pre>
             ) : (
               <pre className="mt-3 max-h-[380px] overflow-auto rounded-lg border border-white/[0.06] bg-[#0B0B0D] p-3.5 font-mono text-[11px] leading-relaxed text-indigo-200/90">
                 {JSON.stringify(alert.raw_payload, null, 2)}
@@ -711,6 +1024,61 @@ export function InvestigationViewTab({
                 ))}
               </div>
             )}
+          </div>
+
+          {/* Follow-Up Case Copilot */}
+          <div className="rounded-xl border border-white/[0.08] bg-[#0F0F12] p-5">
+            <div className="flex items-center justify-between">
+              <h3 className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-[#A1A1AA]">
+                <Bot className="h-3.5 w-3.5 text-indigo-300" />
+                Ask AI About This Alert
+              </h3>
+              <span className="font-mono text-[10px] text-[#71717A]">
+                {copilotHistory.length} msgs
+              </span>
+            </div>
+
+            {copilotHistory.length > 0 && (
+              <div className="mt-3 max-h-56 space-y-2 overflow-y-auto pr-1 text-xs">
+                {copilotHistory.map((m) => (
+                  <div
+                    key={m.id}
+                    className={cn(
+                      "rounded-lg border px-3 py-2",
+                      m.role === "user"
+                        ? "border-indigo-500/25 bg-indigo-500/10 text-indigo-100"
+                        : "border-white/[0.06] bg-[#0B0B0D] text-[#F4F4F5]"
+                    )}
+                  >
+                    <div className="mb-0.5 font-mono text-[10px] uppercase text-[#71717A]">
+                      {m.role === "user" ? "Analyst" : "SOC Copilot"}
+                    </div>
+                    <p className="leading-relaxed">{m.content}</p>
+                  </div>
+                ))}
+              </div>
+            )}
+
+            <form onSubmit={(e) => void handleAskCopilot(e)} className="mt-3 flex gap-2">
+              <input
+                type="text"
+                value={copilotInput}
+                onChange={(e) => setCopilotInput(e.target.value)}
+                placeholder="Ask follow-up (e.g., What is the risk of this payload?)"
+                className="flex-1 rounded-lg border border-white/[0.08] bg-[#0B0B0D] px-3 py-1.5 text-xs text-[#F4F4F5] placeholder:text-[#71717A] focus:border-indigo-500/50 focus:outline-none"
+              />
+              <button
+                type="submit"
+                disabled={copilotBusy || !copilotInput.trim()}
+                className="inline-flex items-center gap-1 rounded-lg bg-[#F4F4F5] px-3 py-1.5 text-xs font-semibold text-[#09090B] hover:bg-white disabled:opacity-50"
+              >
+                {copilotBusy ? (
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                ) : (
+                  <Send className="h-3.5 w-3.5" />
+                )}
+              </button>
+            </form>
           </div>
         </div>
       </div>

@@ -11,6 +11,15 @@ from typing import Any, Literal
 import httpx
 from dotenv import load_dotenv
 
+from app.db import (
+    get_policies,
+    init_db,
+    insert_soar_audit_log,
+    list_blocklist,
+    list_soar_audit_logs,
+    upsert_blocklist_ip,
+)
+
 SOAR_DIR = Path(__file__).resolve().parent
 BACKEND_ENV_PATH = SOAR_DIR.parent.parent / ".env"
 BLOCKLIST_PATH = SOAR_DIR / "blocklist.json"
@@ -39,6 +48,8 @@ def _write_json_list(path: Path, items: list[Any]) -> None:
 
 
 def _append_audit_entry(entry: dict[str, Any]) -> dict[str, Any]:
+    init_db()
+    insert_soar_audit_log(entry)
     logs = _read_json_list(AUDIT_LOG_PATH)
     logs.insert(0, entry)
     _write_json_list(AUDIT_LOG_PATH, logs[:100])
@@ -47,11 +58,19 @@ def _append_audit_entry(entry: dict[str, Any]) -> dict[str, Any]:
 
 def get_audit_logs(limit: int = 25) -> list[dict[str, Any]]:
     """Return recent SOAR audit log entries (newest first)."""
+    init_db()
+    db_logs = list_soar_audit_logs(limit=limit)
+    if db_logs:
+        return db_logs
     return _read_json_list(AUDIT_LOG_PATH)[:limit]
 
 
 def get_blocklist() -> list[dict[str, Any]]:
     """Return currently blocked IPs."""
+    init_db()
+    db_list = list_blocklist()
+    if db_list:
+        return db_list
     return _read_json_list(BLOCKLIST_PATH)
 
 
@@ -137,26 +156,33 @@ def execute_soar_action(
     stage1_score: float | None = None,
     confidence: float | None = None,
     threat_intel: dict[str, Any] | None = None,
+    force_dry_run: bool = False,
 ) -> dict[str, Any]:
     """Execute a SOAR response action and record it in audit_log.json."""
     now = datetime.now(timezone.utc).isoformat()
     display_name = title or alert_id
 
     if action == "block_ip":
+        init_db()
         target_ip = (sip or "").strip() or "unknown"
-        blocklist = _read_json_list(BLOCKLIST_PATH)
-        already_blocked = any(item.get("ip") == target_ip for item in blocklist)
-        if not already_blocked and target_ip != "unknown":
-            blocklist.insert(
-                0,
-                {
-                    "ip": target_ip,
-                    "alert_id": alert_id,
-                    "blocked_at": now,
-                    "rule": f"DENY_INBOUND_{target_ip}",
-                },
+        already_blocked = False
+        if target_ip != "unknown":
+            newly_inserted = upsert_blocklist_ip(
+                target_ip, alert_id, now, f"DENY_INBOUND_{target_ip}"
             )
-            _write_json_list(BLOCKLIST_PATH, blocklist)
+            already_blocked = not newly_inserted
+            blocklist = _read_json_list(BLOCKLIST_PATH)
+            if not any(item.get("ip") == target_ip for item in blocklist):
+                blocklist.insert(
+                    0,
+                    {
+                        "ip": target_ip,
+                        "alert_id": alert_id,
+                        "blocked_at": now,
+                        "rule": f"DENY_INBOUND_{target_ip}",
+                    },
+                )
+                _write_json_list(BLOCKLIST_PATH, blocklist)
 
         status = "already_blocked" if already_blocked else "executed"
         message = (
@@ -177,11 +203,27 @@ def execute_soar_action(
         )
 
     if action == "send_webhook":
+        init_db()
+        policies = get_policies()
+        soar_mode = policies.get("soar_mode", "active")
         load_dotenv(dotenv_path=BACKEND_ENV_PATH)
         webhook_url = os.getenv("SOAR_WEBHOOK_URL", "").strip()
         verdict_label = verdict or "triaged"
         sip_label = sip or "N/A"
         plain_summary = f"[SOC Alert] {alert_id} | {verdict_label} | {display_name} (sip={sip_label})"
+
+        if soar_mode == "dry_run" or force_dry_run:
+            return _append_audit_entry(
+                {
+                    "timestamp": now,
+                    "action": "send_webhook",
+                    "status": "dry_run_demo" if force_dry_run else "dry_run_policy",
+                    "alert_id": alert_id,
+                    "target": "demo_dry_run" if force_dry_run else "policy_dry_run",
+                    "triggered_by": triggered_by,
+                    "message": f"Dry-run webhook logged locally (Discord skipped): {plain_summary}",
+                }
+            )
 
         if webhook_url and _is_discord_webhook(webhook_url):
             payload: dict[str, Any] = _build_discord_payload(

@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
   Activity,
   AlertTriangle,
@@ -11,15 +11,17 @@ import {
   ShieldAlert,
 } from "lucide-react";
 
-import type { AlertInput, Severity } from "@/lib/api";
-import { cn } from "@/lib/utils";
+import type { AlertInput, OpsKPIs, Severity } from "@/lib/api";
+import { cn, formatMttc, getSlaStatus } from "@/lib/utils";
 
 interface AlertQueueTabProps {
   alerts: AlertInput[];
+  opsKpis: OpsKPIs | null;
   selectedAlertId: string;
   loading: boolean;
   isLiveData: boolean;
   autoRefresh: boolean;
+  initialSearch?: string;
   onSelectAndInvestigate: (alert: AlertInput) => void;
 }
 
@@ -50,15 +52,22 @@ type SeverityFilter = "all" | "critical" | "high" | "medium";
 
 export function AlertQueueTab({
   alerts,
+  opsKpis,
   selectedAlertId,
   loading,
   isLiveData,
   autoRefresh,
+  initialSearch = "",
   onSelectAndInvestigate,
 }: AlertQueueTabProps) {
-  const [query, setQuery] = useState("");
+  const [query, setQuery] = useState(initialSearch);
+
+  useEffect(() => {
+    if (initialSearch) setQuery(initialSearch);
+  }, [initialSearch]);
   const [severityFilter, setSeverityFilter] = useState<SeverityFilter>("all");
   const [liveOnly, setLiveOnly] = useState(false);
+  const [focusIdx, setFocusIdx] = useState<number>(0);
 
   const kpis = useMemo(() => {
     const liveCount = alerts.filter((a) => Boolean(a.is_live)).length;
@@ -88,6 +97,35 @@ export function AlertQueueTab({
       );
     });
   }, [alerts, liveOnly, query, severityFilter]);
+
+  useEffect(() => {
+    setFocusIdx(0);
+  }, [query, severityFilter, liveOnly]);
+
+  useEffect(() => {
+    function onKeyDown(e: KeyboardEvent) {
+      if (e.metaKey || e.ctrlKey || e.altKey) return;
+      const tag = (e.target as HTMLElement | null)?.tagName;
+      if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
+      if (filteredAlerts.length === 0) return;
+
+      if (e.key === "j") {
+        e.preventDefault();
+        setFocusIdx((i) => Math.min(filteredAlerts.length - 1, i + 1));
+      } else if (e.key === "k") {
+        e.preventDefault();
+        setFocusIdx((i) => Math.max(0, i - 1));
+      } else if (e.key === "Enter") {
+        const target = filteredAlerts[focusIdx];
+        if (target) {
+          e.preventDefault();
+          onSelectAndInvestigate(target);
+        }
+      }
+    }
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [filteredAlerts, focusIdx, onSelectAndInvestigate]);
 
   return (
     <section className="space-y-5">
@@ -136,19 +174,32 @@ export function AlertQueueTab({
 
         <div className="rounded-xl border border-white/[0.08] bg-[#0F0F12] p-4 transition-colors duration-150 hover:bg-[#141418]">
           <div className="flex items-center justify-between text-xs text-[#A1A1AA]">
-            <span>Stream Polling</span>
+            <span>Stream &amp; Ops KPIs</span>
             <Activity className="h-3.5 w-3.5 text-emerald-400" />
           </div>
-          <div className="mt-2 flex items-center gap-2">
+          <div className="mt-2 flex items-center justify-between gap-2 text-xs">
+            <span className="font-mono text-[#F4F4F5]">
+              MTTC: {formatMttc(opsKpis?.avg_mttc_seconds)}
+            </span>
+            <span className="font-mono text-indigo-300">
+              Inc: {opsKpis?.open_incidents ?? 0}
+            </span>
+            <span className="font-mono text-emerald-300">
+              Auto:{" "}
+              {opsKpis?.auto_triaged_pct !== null &&
+              opsKpis?.auto_triaged_pct !== undefined
+                ? `${opsKpis.auto_triaged_pct}%`
+                : "—"}
+            </span>
+          </div>
+          <div className="mt-1 flex items-center gap-1.5 text-[11px] text-[#71717A]">
             <span
               className={cn(
-                "h-2 w-2 rounded-full",
+                "h-1.5 w-1.5 rounded-full",
                 autoRefresh ? "animate-pulse bg-emerald-400" : "bg-[#71717A]"
               )}
             />
-            <span className="text-sm font-medium text-[#F4F4F5]">
-              {autoRefresh ? "Auto-Refresh Active (5s)" : "Manual Refresh"}
-            </span>
+            <span>{autoRefresh ? "Auto-Refresh 5s ON" : "Manual Refresh"}</span>
           </div>
         </div>
       </div>
@@ -234,17 +285,24 @@ export function AlertQueueTab({
                   <th className="py-3 pl-4 pr-3">Alert ID</th>
                   <th className="px-3 py-3">Detection</th>
                   <th className="px-3 py-3">Severity</th>
+                  <th className="px-3 py-3">SLA / Case</th>
                   <th className="px-3 py-3">Source IP</th>
                   <th className="px-3 py-3">Proto</th>
                   <th className="py-3 pl-3 pr-4 text-right">Triage</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-white/[0.06]">
-                {filteredAlerts.map((alert) => {
+                {filteredAlerts.map((alert, idx) => {
                   const isSelected = alert.alert_id === selectedAlertId;
+                  const isFocused = idx === focusIdx;
                   const sev = SEVERITY_BADGE[alert.severity];
                   const sip = String(
                     alert.raw_payload.sip || alert.raw_payload.src_ip || "—"
+                  );
+                  const sla = getSlaStatus(
+                    alert.severity,
+                    alert.timestamp,
+                    alert.review_status
                   );
                   return (
                     <tr
@@ -252,7 +310,11 @@ export function AlertQueueTab({
                       onClick={() => onSelectAndInvestigate(alert)}
                       className={cn(
                         "group cursor-pointer transition-colors duration-150",
-                        isSelected ? "bg-indigo-500/[0.07]" : "hover:bg-[#141418]"
+                        isFocused
+                          ? "bg-indigo-500/[0.12]"
+                          : isSelected
+                            ? "bg-indigo-500/[0.07]"
+                            : "hover:bg-[#141418]"
                       )}
                     >
                       <td className="relative py-3.5 pl-4 pr-3 font-mono text-xs tabular-nums text-[#F4F4F5]">
@@ -264,11 +326,17 @@ export function AlertQueueTab({
                         />
                         <div className="flex items-center gap-2">
                           <span>{alert.alert_id}</span>
-                          {alert.is_live && (
-                            <span className="inline-flex items-center gap-1 rounded-full border border-rose-500/40 bg-rose-500/15 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-rose-300">
-                              <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-rose-400" />
-                              LIVE
+                          {alert.is_demo ? (
+                            <span className="inline-flex items-center rounded-full border border-indigo-500/40 bg-indigo-500/15 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-indigo-300">
+                              DEMO
                             </span>
+                          ) : (
+                            alert.is_live && (
+                              <span className="inline-flex items-center gap-1 rounded-full border border-rose-500/40 bg-rose-500/15 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-rose-300">
+                                <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-rose-400" />
+                                LIVE
+                              </span>
+                            )
                           )}
                         </div>
                       </td>
@@ -276,6 +344,18 @@ export function AlertQueueTab({
                         <span className="line-clamp-1">
                           {alert.display_title || alert.title}
                         </span>
+                        {alert.mitre_techniques && alert.mitre_techniques.length > 0 && (
+                          <div className="mt-1 flex flex-wrap gap-1">
+                            {alert.mitre_techniques.slice(0, 2).map((m) => (
+                              <span
+                                key={m.technique_id}
+                                className="rounded border border-white/[0.08] bg-[#0B0B0D] px-1.5 py-0.5 font-mono text-[10px] text-[#A1A1AA]"
+                              >
+                                {m.technique_id}
+                              </span>
+                            ))}
+                          </div>
+                        )}
                       </td>
                       <td className="px-3 py-3.5">
                         <span
@@ -287,6 +367,28 @@ export function AlertQueueTab({
                           <span className={cn("h-1.5 w-1.5 rounded-full", sev.dot)} />
                           {alert.severity}
                         </span>
+                      </td>
+                      <td className="px-3 py-3.5">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <span
+                            className={cn(
+                              "rounded border px-1.5 py-0.5 font-mono text-[10px] tabular-nums",
+                              sla.tone === "breach" &&
+                                "border-rose-500/40 bg-rose-500/15 text-rose-300",
+                              sla.tone === "warn" &&
+                                "border-amber-500/40 bg-amber-500/15 text-amber-300",
+                              sla.tone === "closed" &&
+                                "border-emerald-500/30 bg-emerald-500/10 text-emerald-300",
+                              sla.tone === "ok" &&
+                                "border-white/[0.08] bg-[#0B0B0D] text-[#A1A1AA]"
+                            )}
+                          >
+                            {sla.label}
+                          </span>
+                          <span className="font-mono text-[10px] uppercase text-[#71717A]">
+                            {(alert.review_status || "open").replace("_", " ")}
+                          </span>
+                        </div>
                       </td>
                       <td className="px-3 py-3.5 font-mono text-xs tabular-nums text-[#A1A1AA]">
                         {sip}

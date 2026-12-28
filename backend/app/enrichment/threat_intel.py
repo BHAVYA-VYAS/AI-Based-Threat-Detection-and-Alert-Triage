@@ -11,6 +11,8 @@ from typing import Any
 import httpx
 from dotenv import load_dotenv
 
+from app.db import get_cached_intel, set_cached_intel
+
 BACKEND_ENV_PATH = Path(__file__).resolve().parent.parent.parent / ".env"
 load_dotenv(dotenv_path=BACKEND_ENV_PATH)
 
@@ -23,6 +25,40 @@ KNOWN_BAD_INDICATORS: dict[str, str] = {
     "204.215.41.40": "Observed exploit delivery source (Log4j / RCE probes)",
     "198.51.100.42": "Demo threat-intel indicator: high-confidence C2 scanner",
 }
+
+RFC5737_TEST_NETS = (
+    ipaddress.ip_network("192.0.2.0/24"),
+    ipaddress.ip_network("198.51.100.0/24"),
+    ipaddress.ip_network("203.0.113.0/24"),
+)
+
+
+def _demo_rfc5737_intel(ip_str: str) -> dict[str, Any] | None:
+    """Return synthetic DEMO_INTEL for RFC 5737 documentation IPs without hitting AbuseIPDB."""
+    try:
+        ip_obj = ipaddress.ip_address(ip_str)
+    except ValueError:
+        return None
+    if not any(ip_obj in net for net in RFC5737_TEST_NETS):
+        return None
+
+    if ip_str.startswith("203.0.113."):
+        score = 88
+        note = "RFC 5737 TEST-NET-3 documentation IP — simulated high-risk intrusion source."
+    elif ip_str.startswith("198.51.100."):
+        score = 74
+        note = "RFC 5737 TEST-NET-2 documentation IP — simulated scanner/SQLi source."
+    else:
+        score = 5
+        note = "RFC 5737 TEST-NET-1 documentation IP — simulated benign client."
+
+    return {
+        "ip": ip_str,
+        "is_private": False,
+        "abuse_confidence_score": score,
+        "source": "demo_intel",
+        "summary": note,
+    }
 
 
 def extract_source_ip(raw_payload: dict[str, Any]) -> str:
@@ -111,16 +147,28 @@ def _query_abuseipdb_cached(ip_str: str, api_key: str) -> dict[str, Any] | None:
 
 
 def enrich_ip(raw_payload: dict[str, Any]) -> dict[str, Any]:
-    """Enrich the alert's source IP (`sip`) using AbuseIPDB v2 or local_intel fallback."""
+    """Enrich the alert's source IP (`sip`) using RFC 5737 demo intel, SQLite cache, AbuseIPDB v2, or local_intel."""
     ip_str = extract_source_ip(raw_payload)
-    if not ip_str or _is_private_ip(ip_str):
+    if not ip_str:
         return _local_intel(ip_str)
+
+    demo_intel = _demo_rfc5737_intel(ip_str)
+    if demo_intel is not None:
+        return demo_intel
+
+    if _is_private_ip(ip_str):
+        return _local_intel(ip_str)
+
+    cached = get_cached_intel(ip_str)
+    if cached is not None:
+        return cached
 
     load_dotenv(dotenv_path=BACKEND_ENV_PATH)
     api_key = os.getenv("ABUSEIPDB_API_KEY", "").strip()
     if api_key:
         remote = _query_abuseipdb_cached(ip_str, api_key)
         if remote is not None:
+            set_cached_intel(ip_str, remote)
             return remote
         return _local_intel(ip_str, reason_suffix=" (AbuseIPDB unavailable, used local fallback)")
 

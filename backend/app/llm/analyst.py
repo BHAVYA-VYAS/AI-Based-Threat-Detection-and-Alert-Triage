@@ -109,6 +109,7 @@ def analyze_alert(
     alert: AlertInput,
     stage1_score: float,
     threat_intel: dict[str, Any] | None = None,
+    context_rules: list[str] | None = None,
 ) -> AnalystResult:
     """Analyze an alert + Stage 1 score + Threat Intel with Gemini 2.5 Flash.
 
@@ -130,6 +131,14 @@ def analyze_alert(
         else ""
     )
 
+    rules_block = ""
+    if context_rules:
+        rules_block = (
+            "\nANALYST CONTEXT RULES (follow these organization-specific policies):\n"
+            + "\n".join(f"- {r}" for r in context_rules)
+            + "\n"
+        )
+
     prompt = (
         "You are a Tier-2 SOC Analyst performing evidence-grounded alert triage.\n"
         "Analyze the security alert payload below along with the Stage 1 ML pre-filter score "
@@ -139,7 +148,8 @@ def analyze_alert(
         "and copy ONLY exact substrings/values verbatim from that field's value as `value`.\n"
         "2. Do NOT paraphrase, truncate with ellipses, or invent field names or values.\n"
         "3. Keep `explanation` to 2-3 concise, technical sentences.\n"
-        "4. If evidence is ambiguous or insufficient, set `verdict` to `needs_human_review`.\n\n"
+        "4. If evidence is ambiguous or insufficient, set `verdict` to `needs_human_review`.\n"
+        f"{rules_block}\n"
         f"Alert ID: {alert.alert_id}\n"
         f"Title: {alert.title}\n"
         f"Severity: {alert.severity}\n"
