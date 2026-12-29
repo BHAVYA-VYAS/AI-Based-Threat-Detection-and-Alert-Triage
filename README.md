@@ -13,7 +13,9 @@ An open-source, **evidence-grounded AI SOC triage & SOAR platform** built on the
 
 ## Screenshots
 
-No `.png`/`.jpg` screenshots are present in `docs/screenshots/` yet.
+![SecAlertBench SaaS Portal & Free Check](docs/screenshots/portal-home.png)
+
+![SecAlertBench Alert Queue](docs/screenshots/alert-queue.png)
 
 ---
 
