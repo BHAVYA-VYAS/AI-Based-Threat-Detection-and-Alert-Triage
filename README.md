@@ -13,12 +13,7 @@ An open-source, **evidence-grounded AI SOC triage & SOAR platform** built on the
 
 ## Screenshots
 
-> Add your captures under `docs/screenshots/` before publishing:
-
-- **SaaS Portal & Free IP/Payload Check (`/`):** `docs/screenshots/portal-home.png`
-- **Alert Queue (`/console`):** `docs/screenshots/alert-queue.png`
-- **Correlated Incidents & Attack Graph (`/console`):** `docs/screenshots/incidents-graph.png`
-- **Investigation View & Trace Bar (`/console`):** `docs/screenshots/investigation-view.png`
+No `.png`/`.jpg` screenshots are present in `docs/screenshots/` yet.
 
 ---
 
