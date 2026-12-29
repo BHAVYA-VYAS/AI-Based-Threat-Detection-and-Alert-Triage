@@ -145,7 +145,7 @@ const SUSPICIOUS_TLDS = new Set([
 
 const RISKY_EXT_RE = /\b[\w\-. ]+\.(zip|iso|html|htm|lnk|exe|js|docm|xlsm|scr|vbs|bat|ps1)\b/gi;
 
-const URGENCY_PATTERNS: { label: string; re: RegExp; weight: number }[] = [
+const URGENCY_PATTERNS: { label: string; re: RegExp; weight: number; becCat?: string }[] = [
   {
     label: "Account suspension / termination threat",
     re: /\b(account\s+suspensi|suspend(ed)?|terminat(e|ion)|locked\s+out|deactivat)/i,
@@ -153,8 +153,9 @@ const URGENCY_PATTERNS: { label: string; re: RegExp; weight: number }[] = [
   },
   {
     label: "Artificial deadline / urgency cue",
-    re: /\b(within\s+\d+\s+hours?|24\s*h(ours?)?|48\s*h(ours?)?|immediately|urgent|action\s+required|final\s+notice)\b/i,
+    re: /\b(within\s+\d+\s+hours?|\d+\s+hours?|24\s*h(ours?)?|48\s*h(ours?)?|immediately|urgent|asap|action\s+required|final\s+notice|before\s+close\s+of\s+business)\b/i,
     weight: 10,
+    becCat: "urgency",
   },
   {
     label: "Credential / MFA verification prompt",
@@ -162,9 +163,22 @@ const URGENCY_PATTERNS: { label: string; re: RegExp; weight: number }[] = [
     weight: 14,
   },
   {
-    label: "Financial / wire / invoice lure",
-    re: /\b(wire\s+transfer|overdue\s+invoice|payment\s+failed|remittance|bank\s+details\s+updated)\b/i,
+    label: "Financial / wire / payment pressure",
+    re: /\b(wire\s+transfer|urgent\s+transfer|overdue\s+invoice|payment\s+failed|remittance|bank\s+details\s+updated|gift\s+cards?|ach\s+transfer)\b/i,
     weight: 12,
+    becCat: "financial",
+  },
+  {
+    label: "Secrecy / confidentiality pressure",
+    re: /\b(do\s+not\s+discuss|don'?t\s+discuss|keep\s+(this\s+)?(confidential|quiet|between\s+us)|strictly\s+confidential|do\s+not\s+mention|bypass\s+normal)\b/i,
+    weight: 10,
+    becCat: "secrecy",
+  },
+  {
+    label: "Channel isolation / unreachable phrasing",
+    re: /\b(cannot\s+take\s+calls?|can'?t\s+take\s+calls?|in\s+a\s+meeting|unreachable|email\s+only|no\s+calls)\b/i,
+    weight: 8,
+    becCat: "isolation",
   },
 ];
 
@@ -491,18 +505,40 @@ export function analysePhishingEmail(rawInput: string): PhishingAnalysisResult {
     }
   }
 
-  // Urgency / social engineering cues
+  // Urgency / social engineering / BEC cues
+  const matchedBecCats = new Set<string>();
   for (const pat of URGENCY_PATTERNS) {
     const m = `${subject}\n${bodyPart}`.match(pat.re);
     if (m) {
       score += pat.weight;
+      if (pat.becCat) matchedBecCats.add(pat.becCat);
       findings.push({
-        category: "Social Engineering",
+        category: pat.becCat ? "BEC / Social Engineering" : "Social Engineering",
         severity: pat.weight >= 14 ? "HIGH" : "MEDIUM",
         evidence: m[0],
         detail: pat.label,
       });
     }
+  }
+
+  // Compound BEC heuristic when multiple BEC pressure dimensions co-occur
+  if (matchedBecCats.size >= 3) {
+    score += 12;
+    findings.push({
+      category: "BEC Pattern",
+      severity: "HIGH",
+      evidence: Array.from(matchedBecCats).join(" + "),
+      detail:
+        "Multiple Business Email Compromise cues co-occur (financial pressure, urgency, secrecy, or call avoidance).",
+    });
+  } else if (matchedBecCats.size === 2 && matchedBecCats.has("financial")) {
+    score += 8;
+    findings.push({
+      category: "BEC Pattern",
+      severity: "MEDIUM",
+      evidence: Array.from(matchedBecCats).join(" + "),
+      detail: "Financial request combined with secondary BEC pressure cue.",
+    });
   }
 
   // Risky attachments
@@ -518,9 +554,9 @@ export function analysePhishingEmail(rawInput: string): PhishingAnalysisResult {
 
   score = Math.min(100, Math.max(0, score));
   const severity: PhishingSeverity =
-    score >= 75 ? "CRITICAL" : score >= 50 ? "HIGH" : score >= 25 ? "MEDIUM" : "LOW";
+    score >= 75 ? "CRITICAL" : score >= 55 ? "HIGH" : score >= 25 ? "MEDIUM" : "LOW";
   const verdict: PhishingVerdict =
-    score >= 55 ? "Likely Phishing" : score >= 25 ? "Suspicious" : "Likely Benign";
+    score >= 60 ? "Likely Phishing" : score >= 25 ? "Suspicious" : "Likely Benign";
 
   const mitreTechniques: PhishingMitreTag[] = [];
   if (attachments.length > 0) {
@@ -545,23 +581,89 @@ export function analysePhishingEmail(rawInput: string): PhishingAnalysisResult {
     });
   }
 
-  const falsePositiveChecks: string[] = [
-    "Verify whether the sender uses a legitimate third-party marketing/SaaS ESP (e.g., SendGrid, Mailchimp) authorized via SPF include.",
-    "Check if internal security awareness / phishing simulation campaigns match the Subject or Message-ID.",
-    "Confirm with the user via out-of-band channel before resetting credentials if Reply-To belongs to a known vendor.",
-  ];
+  const hasAuthIssue =
+    auth.spf === "fail" ||
+    auth.spf === "softfail" ||
+    auth.dkim === "fail" ||
+    auth.dmarc === "fail";
+  const hasReplyMismatch = Boolean(
+    from && replyTo && from.domain && replyTo.domain && from.domain !== replyTo.domain
+  );
+  const hasUrlFlags = urls.some((u) => u.flags.length > 0);
+  const hasBec = matchedBecCats.size >= 2;
 
-  const recommendedActions: string[] =
-    score >= 50
-      ? [
-          "Quarantine message across user mailboxes and purge matching Message-ID.",
-          "Block sender domain and defanged URLs at secure email gateway / web proxy.",
-          "Check IdP sign-in logs for any clicks or token grants from affected recipients.",
-        ]
-      : [
-          "Review sender reputation and header alignment if full headers were not pasted.",
-          "Advise recipient to verify unexpected requests via known corporate directory.",
-        ];
+  const falsePositiveChecks: string[] = [];
+  if (score === 0) {
+    falsePositiveChecks.push(
+      "No suspicious signals detected in pasted text. Include full RFC-5322 email headers (Received, SPF/DKIM/DMARC) if verifying sender authenticity."
+    );
+  } else {
+    if (hasAuthIssue) {
+      falsePositiveChecks.push(
+        "Verify whether the sender uses a legitimate third-party ESP (e.g., SendGrid, Mailchimp) authorized via SPF include or forwarding."
+      );
+    }
+    if (hasReplyMismatch) {
+      falsePositiveChecks.push(
+        "Confirm via out-of-band directory whether the Reply-To address belongs to an authorized vendor or shared helpdesk."
+      );
+    }
+    if (hasBec) {
+      falsePositiveChecks.push(
+        "Verify any financial or wire request out-of-band via a known phone number before approving payment."
+      );
+    }
+    if (hasUrlFlags || attachments.length > 0) {
+      falsePositiveChecks.push(
+        "Check if internal security awareness / phishing simulation campaigns match the Subject or Message-ID."
+      );
+    }
+    if (falsePositiveChecks.length === 0) {
+      falsePositiveChecks.push(
+        "Review full email headers and confirm unexpected requests with the sender out-of-band."
+      );
+    }
+  }
+
+  const recommendedActions: string[] = [];
+  if (score === 0) {
+    recommendedActions.push(
+      "No automated containment required based on pasted text alone."
+    );
+  } else if (score >= 55) {
+    recommendedActions.push(
+      "Quarantine message across user mailboxes and purge matching Message-ID."
+    );
+    if (urls.length > 0) {
+      recommendedActions.push(
+        "Block sender domain and defanged URLs at secure email gateway / web proxy."
+      );
+    }
+    if (hasBec) {
+      recommendedActions.push(
+        "Alert finance/approvers immediately to halt any pending wire or payment changes."
+      );
+    } else {
+      recommendedActions.push(
+        "Check IdP sign-in logs for any clicks or token grants from affected recipients."
+      );
+    }
+  } else {
+    if (hasBec) {
+      recommendedActions.push(
+        "Confirm payment/transfer request out-of-band via known corporate phone number (do not reply to email)."
+      );
+    }
+    if (!looksLikeHeaders) {
+      recommendedActions.push(
+        "Request full raw email headers (.eml) to verify SPF/DKIM/DMARC and originating IP."
+      );
+    } else {
+      recommendedActions.push(
+        "Monitor sender domain/IP and advise recipient not to act until verified."
+      );
+    }
+  }
 
   const sanitizedHeaderSnippet = headerLines
     .filter((l) => /^(from|reply-to|return-path|subject|date|message-id|authentication-results|received):/i.test(l))

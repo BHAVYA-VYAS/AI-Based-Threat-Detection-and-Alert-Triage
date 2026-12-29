@@ -46,9 +46,10 @@ See [docs/architecture.md](docs/architecture.md) for the full module breakdown.
 - **3-Stage Grounded Triage**: Stage 1 XGBoost (`TF-IDF` + `OneHotEncoder`), Stage 2 Gemini structured JSON with analyst context rules, and Stage 3 programmatic substring verification + calibrated abstention gate.
 - **Public SaaS Portal & Free Check (`/`)**: Interactive IP & payload scanner (`POST /api/free-check`) that runs read-only without writing to `data/soc.db` or firing webhooks.
 - **Obsidian SOC Console (`/console`)**:
-  - **Alert Queue**: Real-time `LIVE` & `DEMO` badges, SLA countdowns (15m/60m/4h), `MTTC` & ops KPIs, and `j`/`k` + `Enter` keyboard triage.
-  - **Incidents & Attack Graph**: Automatic `sip`-based correlation (`INC-xxxx`), MITRE ATT&CK mapping, and toggleable Entity Relationship Attack Graph.
-  - **Investigation View**: Per-stage execution trace bar (`XGBoost`, `AbuseIPDB`, `Gemini`, `Verifier`, `SOAR`), Case Lifecycle (`Open` → `Resolved`), `Confirm TP`/`Override FP`, **Ask AI** copilot, `OCSF JSON`, inert defense rules (`Nginx`/`ModSecurity`/`Sigma`), and `.md` forensic report export.
+  - **Alert Queue**: Defaults to `Real Only` (passive external IOCs) with `REAL | PHISH | DEMO | BENCH` counts, local `Time ↓ / Name / Severity` sorting, SLA countdowns (15m/60m/4h), `MTTC` & ops KPIs, and `j`/`k` + `Enter` keyboard triage.
+  - **Auto-Ingest Scheduler**: Quota-bounded in-console poller (`5m–60m`, `3–10` IPs, `24H CAP` `60/150/300/Unlimited`, `402/429` circuit-breakers, `DISCORD: DRY RUN` awareness).
+  - **Investigation & History Archive**: Immutable `investigation_snapshots` archive, `Mark Investigated → History`, `Re-investigate` with `Previous Investigations (N)` comparison, per-stage trace bar, **Ask AI** copilot, `OCSF JSON`, inert defense rules, and `.md` export.
+  - **Privacy-First Phishing Analyser**: 100% browser-side email header/URL/BEC parser (zero uploads on `Analyse Email`, defanged URLs, zero SSRF) with optional explicit escalation (`POST /api/phishing/escalate`) for public-IP AbuseIPDB enrichment.
   - **Threat Intel & Visual Playbooks**: Source IP reputation table, top targeted endpoints, and a Torq-style horizontal playbook canvas bound to persisted SQLite policies.
   - **Interactive Demo Runner & `Ctrl+K` Palette**: 3 safe RFC 5737 demo scenarios with a non-blocking progress dock and one-click `Clear Demo Data`.
 - **Real HTTP Traffic Ingestion**: Isolated non-root honeypot sensor (`scripts/live_honeypot_sensor.py`) and Nginx/Apache log tail collector (`scripts/log_tail_collector.py`).
@@ -112,16 +113,16 @@ docker compose --profile honeypot up --build
 ### 2. Local Development
 
 ```bash
-# Backend
+# Backend (run directly from backend/ or via `make dev-backend`)
 cd backend
 python3 -m venv .venv
 .venv/bin/pip install -r requirements.txt
 cp .env.example .env
-cd .. && make dev-backend
+.venv/bin/uvicorn app.main:app --reload --host 127.0.0.1 --port 8000
 
 # Frontend (separate terminal)
 cd frontend && npm install && cp .env.example .env.local
-cd .. && make dev-frontend
+npm run dev
 ```
 
 ### 3. Isolated Honeypot Sensor & Log Tail
@@ -173,6 +174,9 @@ make feed-global
 | `GET` / `POST` / `PATCH` / `DELETE` | `/api/context-rules` | Manage persistent AI context rules |
 | `GET` / `PATCH` | `/api/policies` | Read/update SOAR autonomy policies |
 | `GET` / `POST` / `DELETE` | `/api/demo/*` | Scenarios, start/replay, status, stop, reset (`is_demo=1`) |
+| `GET` / `POST` | `/api/auto-ingest/*` | Quota-bounded global threat-feed scheduler (`status`, `start`, `stop`, `run-now`) |
+| `GET` / `POST` | `/api/alerts/{id}/investigations`, `/reinvestigate` | Archived investigation snapshots & non-destructive re-investigation |
+| `POST` | `/api/phishing/escalate` | Explicit Phishing Analyser escalation with `is_global` IP enrichment |
 
 ---
 

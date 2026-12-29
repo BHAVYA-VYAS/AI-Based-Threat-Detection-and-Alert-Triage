@@ -128,9 +128,9 @@ export function PhishingAnalyserTab({
   }
 
   return (
-    <section className="space-y-4">
+    <section className="space-y-4 pt-1">
       {/* Privacy Header Strip */}
-      <div className="flex flex-wrap items-center justify-between gap-2 rounded-[3px] border border-zinc-800 bg-[#0f1115] px-4 py-2.5">
+      <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 rounded-[3px] border border-zinc-800 bg-[#0f1115] px-4 py-2.5">
         <div className="flex items-center gap-2">
           <MailWarning className="h-4 w-4 text-indigo-400" />
           <h2 className="text-xs font-semibold uppercase tracking-wider text-zinc-100">
