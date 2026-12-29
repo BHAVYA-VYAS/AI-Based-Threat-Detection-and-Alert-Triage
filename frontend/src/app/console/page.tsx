@@ -10,6 +10,7 @@ import {
   Globe,
   History,
   ListFilter,
+  MailWarning,
   Microscope,
   Play,
   RefreshCw,
@@ -27,6 +28,7 @@ import { HistoryTab } from "@/components/HistoryTab";
 import { IncidentsTab } from "@/components/IncidentsTab";
 import { InvestigationViewTab } from "@/components/InvestigationViewTab";
 import { LaunchDemoModal } from "@/components/LaunchDemoModal";
+import { PhishingAnalyserTab } from "@/components/PhishingAnalyserTab";
 import { PlaybooksTab } from "@/components/PlaybooksTab";
 import { PolicyMemoryTab } from "@/components/PolicyMemoryTab";
 import { ThreatIntelTab } from "@/components/ThreatIntelTab";
@@ -62,6 +64,7 @@ const NAV_ITEMS: { id: NavTabId; label: string; icon: typeof ListFilter }[] = [
   { id: "investigation", label: "Investigation", icon: Microscope },
   { id: "history", label: "History", icon: History },
   { id: "intel", label: "Threat Intel", icon: Globe },
+  { id: "phishing", label: "Phishing Analyser", icon: MailWarning },
   { id: "playbooks", label: "Playbooks", icon: Workflow },
   { id: "metrics", label: "Benchmark Metrics", icon: BarChart3 },
   { id: "policy", label: "Policy & Memory", icon: Brain },
@@ -299,7 +302,9 @@ export default function ConsolePage() {
             ? "Investigation History"
             : activeTab === "intel"
             ? "Threat Intel"
-            : activeTab === "playbooks"
+            : activeTab === "phishing"
+              ? "Phishing Analyser"
+              : activeTab === "playbooks"
               ? "Visual Playbooks"
               : activeTab === "policy"
                 ? "Policy & Memory"
@@ -559,6 +564,19 @@ export default function ConsolePage() {
               onFilterQueueByIp={(ip) => {
                 setQueueSearch(ip);
                 setActiveTab("queue");
+              }}
+            />
+          )}
+          {activeTab === "phishing" && (
+            <PhishingAnalyserTab
+              onAlertCreated={() => void refreshAlerts()}
+              onEscalatedAlertOpen={(alert) => {
+                setSelectedAlert(alert);
+                setTriageResult(null);
+                setViewArchivedFlag(false);
+                setReinvestigateBanner(null);
+                setActiveTab("investigation");
+                void refreshAlerts();
               }}
             />
           )}

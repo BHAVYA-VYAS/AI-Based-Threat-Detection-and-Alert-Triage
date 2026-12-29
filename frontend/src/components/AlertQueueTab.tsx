@@ -154,10 +154,19 @@ export function AlertQueueTab({
   const kpis = useMemo(() => {
     const activeCount = alerts.filter((a) => !isHistoryAlert(a)).length;
     const historyCount = alerts.length - activeCount;
-    const realCount = alerts.filter((a) => Boolean(a.is_live && !a.is_demo)).length;
+    const phishCount = alerts.filter(
+      (a) => a.source.toUpperCase() === "PHISHING-ANALYSER"
+    ).length;
+    const realCount = alerts.filter((a) =>
+      Boolean(
+        a.is_live &&
+          !a.is_demo &&
+          a.source.toUpperCase() !== "PHISHING-ANALYSER"
+      )
+    ).length;
     const demoCount = alerts.filter((a) => Boolean(a.is_demo)).length;
     const benchCount = alerts.filter((a) => !a.is_live && !a.is_demo).length;
-    const liveCount = realCount + demoCount;
+    const liveCount = realCount + demoCount + phishCount;
     const critHighCount = alerts.filter(
       (a) => a.severity === "critical" || a.severity === "high"
     ).length;
@@ -166,6 +175,7 @@ export function AlertQueueTab({
       activeCount,
       historyCount,
       realCount,
+      phishCount,
       demoCount,
       benchCount,
       liveCount,
@@ -177,7 +187,14 @@ export function AlertQueueTab({
     const q = query.trim().toLowerCase();
     const list = alerts.filter((alert) => {
       if (isHistoryAlert(alert)) return false;
-      if (realOnly && (!alert.is_live || alert.is_demo)) return false;
+      if (
+        realOnly &&
+        (!alert.is_live ||
+          alert.is_demo ||
+          alert.source.toUpperCase() === "PHISHING-ANALYSER")
+      ) {
+        return false;
+      }
       if (liveOnly && !alert.is_live) return false;
       if (severityFilter !== "all" && alert.severity !== severityFilter) return false;
       if (!q) return true;
@@ -461,7 +478,8 @@ export function AlertQueueTab({
           </button>
 
           <span className="ml-1 rounded-[2px] border border-zinc-800 bg-[#09090b] px-2 py-1 font-mono text-[10px] tabular-nums text-zinc-400">
-            REAL: {kpis.realCount} | DEMO: {kpis.demoCount} | BENCH: {kpis.benchCount}
+            REAL: {kpis.realCount}
+            {kpis.phishCount > 0 ? ` | PHISH: ${kpis.phishCount}` : ""} | DEMO: {kpis.demoCount} | BENCH: {kpis.benchCount}
           </span>
 
           <select
@@ -581,6 +599,10 @@ export function AlertQueueTab({
                           {alert.is_demo ? (
                             <span className="rounded-[2px] border border-indigo-500/40 bg-indigo-500/15 px-1.5 py-0.5 text-[9px] font-semibold uppercase text-indigo-300">
                               DEMO
+                            </span>
+                          ) : alert.source.toUpperCase() === "PHISHING-ANALYSER" ? (
+                            <span className="rounded-[2px] border border-amber-500/40 bg-amber-500/15 px-1.5 py-0.5 text-[9px] font-semibold uppercase text-amber-300">
+                              PHISH
                             </span>
                           ) : (
                             alert.is_live && (

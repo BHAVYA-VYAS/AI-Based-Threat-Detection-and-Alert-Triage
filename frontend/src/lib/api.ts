@@ -732,3 +732,42 @@ export async function reinvestigateAlert(
   }
   return res.json() as Promise<ReinvestigateResponse>;
 }
+
+export interface PhishingEscalatePayload {
+  subject: string;
+  verdict: "Likely Benign" | "Suspicious" | "Likely Phishing";
+  severity: Severity;
+  score: number;
+  source_ip?: string | null;
+  from_email?: string | null;
+  reply_to_email?: string | null;
+  spf?: string | null;
+  dkim?: string | null;
+  dmarc?: string | null;
+  defanged_urls: string[];
+  findings: string[];
+  mitre_techniques: { technique_id: string; technique_name: string; tactic: string }[];
+  sanitized_header_snippet?: string | null;
+}
+
+export interface PhishingEscalateResponse {
+  status: string;
+  alert: AlertInput;
+  enrichment_status: string;
+  threat_intel: ThreatIntel;
+}
+
+export async function escalatePhishingAlert(
+  payload: PhishingEscalatePayload
+): Promise<PhishingEscalateResponse> {
+  const res = await fetch(`${API_BASE_URL}/api/phishing/escalate`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+  if (!res.ok) {
+    const detail = await res.text();
+    throw new Error(`Failed to escalate phishing alert (${res.status}): ${detail}`);
+  }
+  return res.json() as Promise<PhishingEscalateResponse>;
+}

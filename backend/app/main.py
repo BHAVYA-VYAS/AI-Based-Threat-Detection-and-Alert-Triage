@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import hmac
+import ipaddress
 import json
 import logging
 import os
@@ -62,6 +63,7 @@ from app.schemas import (
     CopilotAskRequest,
     DemoStartRequest,
     FreeCheckRequest,
+    PhishingEscalateRequest,
     PoliciesUpdate,
     ReinvestigateRequest,
     SOARExecuteRequest,
@@ -1227,3 +1229,192 @@ async def run_auto_ingest_now(
         msg = str(exc)
         status_code = 429 if "Daily cap" in msg else 409
         raise HTTPException(status_code=status_code, detail=msg) from exc
+
+
+@app.post("/api/phishing/escalate")
+def escalate_phishing_alert(req: PhishingEscalateRequest) -> dict[str, Any]:
+    """Save an explicit client-side Phishing Analyser escalation with safe public-IP enrichment."""
+    seq_num = next_live_sequence()
+    alert_id = f"LIVE-{seq_num:04d}"
+    now_iso = datetime.now(timezone.utc).isoformat()
+
+    cleaned_ip = (req.source_ip or "").strip()
+    intel_result: dict[str, Any]
+    enrichment_status = "skipped_no_ip"
+
+    if cleaned_ip:
+        try:
+            ip_obj = ipaddress.ip_address(cleaned_ip)
+            if ip_obj.is_global:
+                try:
+                    intel_result = enrich_ip(cleaned_ip)
+                    enrichment_status = (
+                        "enriched"
+                        if intel_result.get("source") == "abuseipdb"
+                        else "local_fallback"
+                    )
+                except Exception as exc:
+                    enrichment_status = f"enrichment_error: {type(exc).__name__}"
+                    intel_result = {
+                        "ip": cleaned_ip,
+                        "is_private": False,
+                        "abuse_confidence_score": 0,
+                        "source": "local_intel",
+                        "summary": f"AbuseIPDB enrichment unavailable ({type(exc).__name__}); saved local phishing signals.",
+                    }
+            else:
+                enrichment_status = "skipped_non_global_ip"
+                intel_result = {
+                    "ip": cleaned_ip,
+                    "is_private": True,
+                    "abuse_confidence_score": 0,
+                    "source": "local_intel",
+                    "summary": "Non-global / private / reserved IP; external AbuseIPDB lookup skipped.",
+                }
+        except ValueError:
+            enrichment_status = "skipped_invalid_ip"
+            cleaned_ip = ""
+            intel_result = {
+                "ip": "unknown",
+                "is_private": False,
+                "abuse_confidence_score": 0,
+                "source": "local_intel",
+                "summary": "Invalid IP format; external AbuseIPDB lookup skipped.",
+            }
+    else:
+        intel_result = {
+            "ip": "unknown",
+            "is_private": False,
+            "abuse_confidence_score": 0,
+            "source": "local_intel",
+            "summary": "No public sender IP present in email headers.",
+        }
+
+    defanged_urls = [str(u)[:300] for u in req.defanged_urls[:25]]
+    findings = [str(f)[:300] for f in req.findings[:20]]
+    raw_payload: dict[str, Any] = {
+        "proto": "phishing-analyser",
+        "submission_type": "manual_phishing",
+        "rule_name": f"Phishing Analyser: {req.subject}"[:140],
+        "attack_type": "Phishing",
+        "sip": cleaned_ip or "0.0.0.0",
+        "subject": req.subject,
+        "from_email": req.from_email or "",
+        "reply_to_email": req.reply_to_email or "",
+        "auth": {
+            "spf": req.spf or "unknown",
+            "dkim": req.dkim or "unknown",
+            "dmarc": req.dmarc or "unknown",
+        },
+        "defanged_urls": defanged_urls,
+        "findings": findings,
+        "score": req.score,
+        "verdict_label": req.verdict,
+    }
+    if req.sanitized_header_snippet:
+        raw_payload["sanitized_header_snippet"] = req.sanitized_header_snippet[:2000]
+
+    display_title = f"[Phishing] {req.subject}"[:140]
+    save_live_alert(
+        alert_id=alert_id,
+        seq_num=seq_num,
+        title=display_title,
+        display_title=display_title,
+        severity=req.severity,
+        source="PHISHING-ANALYSER",
+        timestamp=now_iso,
+        raw_payload=raw_payload,
+        is_demo=False,
+        intel_feed_name="phishing-analyser",
+        intel_feed_url=None,
+        intel_fetched_at=now_iso,
+    )
+
+    mapped_verdict: Literal["true_positive", "false_positive", "needs_human_review"] = (
+        "true_positive"
+        if req.verdict == "Likely Phishing"
+        else "false_positive"
+        if req.verdict == "Likely Benign"
+        else "needs_human_review"
+    )
+    triage_snapshot = {
+        "alert_id": alert_id,
+        "verdict": mapped_verdict,
+        "confidence": round(req.score / 100.0, 2),
+        "cited_evidence": [
+            {
+                "field": "findings",
+                "value": f,
+                "reason": "Client-side phishing heuristic signal",
+                "verified": True,
+            }
+            for f in findings[:6]
+        ],
+        "verification_passed": True,
+        "verified_count": min(len(findings), 6),
+        "explanation": (
+            f"Manual Phishing Analyser escalation ({req.verdict}, score {req.score}/100). "
+            f"Enrichment status: {enrichment_status}."
+        ),
+        "stage1_score": round(req.score / 100.0, 2),
+        "hallucinated_citations": [],
+        "abstention_reason": None,
+        "pipeline_mode": "phishing_client_plus_intel",
+        "threat_intel": intel_result,
+        "stage_metadata": {
+            "submission_type": "manual_phishing",
+            "enrichment_status": enrichment_status,
+        },
+    }
+    update_live_alert_triage(alert_id, triage_snapshot)
+    update_live_alert_intel_proof(alert_id, intel_result)
+
+    policies = get_policies()
+    soar_mode = policies.get("soar_mode", "active")
+    if mapped_verdict == "true_positive":
+        execute_soar_action(
+            action="send_webhook",
+            alert_id=alert_id,
+            sip=cleaned_ip or None,
+            title=display_title,
+            verdict=mapped_verdict,
+            details=triage_snapshot["explanation"],
+            triggered_by="phishing_analyser",
+            stage1_score=triage_snapshot["stage1_score"],
+            confidence=triage_snapshot["confidence"],
+            threat_intel=intel_result,
+            force_dry_run=(soar_mode == "dry_run"),
+        )
+
+    alert_obj = AlertInput(
+        alert_id=alert_id,
+        title=display_title,
+        display_title=display_title,
+        severity=req.severity,
+        source="PHISHING-ANALYSER",
+        timestamp=now_iso,
+        is_live=True,
+        is_demo=False,
+        review_status="open",
+        mitre_techniques=req.mitre_techniques[:10],
+        country_code=intel_result.get("country_code"),
+        provenance={
+            "intel_feed_name": "phishing-analyser",
+            "intel_fetched_at": now_iso,
+            "country_code": intel_result.get("country_code"),
+            "isp": intel_result.get("isp"),
+            "domain": intel_result.get("domain"),
+            "usage_type": intel_result.get("usage_type"),
+            "total_reports": intel_result.get("total_reports"),
+            "last_reported_at": intel_result.get("last_reported_at"),
+            "raw_intel_json": intel_result.get("raw_intel_json"),
+        },
+        raw_payload=raw_payload,
+    )
+
+    return {
+        "status": "escalated",
+        "alert": alert_obj.model_dump(),
+        "enrichment_status": enrichment_status,
+        "threat_intel": intel_result,
+    }

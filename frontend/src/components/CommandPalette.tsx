@@ -8,6 +8,7 @@ import {
   Globe,
   History,
   ListFilter,
+  MailWarning,
   Microscope,
   Play,
   Search,
@@ -22,6 +23,7 @@ export type NavTabId =
   | "investigation"
   | "history"
   | "intel"
+  | "phishing"
   | "playbooks"
   | "metrics"
   | "policy";

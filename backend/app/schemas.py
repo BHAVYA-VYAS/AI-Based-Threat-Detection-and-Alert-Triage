@@ -228,3 +228,22 @@ class AutoIngestStartRequest(BaseModel):
     max_runs: int = Field(default=6, ge=1, le=24)
     daily_cap: int | None = Field(default=60, ge=0, le=1000)
     run_immediately: bool = True
+
+
+class PhishingEscalateRequest(BaseModel):
+    """Explicit privacy-first escalation payload from the client-side Phishing Analyser."""
+
+    subject: str = Field(..., min_length=1, max_length=240)
+    verdict: Literal["Likely Benign", "Suspicious", "Likely Phishing"]
+    severity: Literal["low", "medium", "high", "critical"]
+    score: int = Field(..., ge=0, le=100)
+    source_ip: str | None = Field(default=None, max_length=64)
+    from_email: str | None = Field(default=None, max_length=180)
+    reply_to_email: str | None = Field(default=None, max_length=180)
+    spf: str | None = Field(default=None, max_length=32)
+    dkim: str | None = Field(default=None, max_length=32)
+    dmarc: str | None = Field(default=None, max_length=32)
+    defanged_urls: list[str] = Field(default_factory=list, max_length=25)
+    findings: list[str] = Field(default_factory=list, max_length=20)
+    mitre_techniques: list[dict[str, str]] = Field(default_factory=list, max_length=10)
+    sanitized_header_snippet: str | None = Field(default=None, max_length=2000)
